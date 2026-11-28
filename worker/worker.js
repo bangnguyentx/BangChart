@@ -29,7 +29,33 @@ const FREE_PRESET_OPEN_5A = {
   max_watchlists: 2,
   max_devices: 2,
   daily_ai_limit: 10,
-  allowed_models: ['*']
+  allowed_models: ['*'],
+  charts_per_tab: 1,
+  saved_layouts: 1,
+  historical_bars: '5K',
+  parallel_connections: 2,
+  technical_alerts: 0,
+  watchlist_alerts: 0,
+  no_ads: false,
+  volume_profile: false,
+  custom_timeframes: false,
+  second_intervals: false,
+  custom_second_intervals: false,
+  range_bars: false,
+  multiple_watchlists: '1',
+  data_export: false,
+  non_standard_charts: false,
+  formula_charts: false,
+  multi_condition_alerts: false,
+  time_price_opportunity: false,
+  volume_footprint: false,
+  volume_candles: false,
+  auto_chart_patterns: false,
+  unlimited_alerts: false,
+  invite_only_scripts: false,
+  tick_intervals: false,
+  pro_market_data: false,
+  priority_support: false
 };
 
 const FREE_PRESET_STRICT_5C = {
@@ -50,7 +76,33 @@ const FREE_PRESET_STRICT_5C = {
   max_watchlists: 1,
   max_devices: 1,
   daily_ai_limit: 0,
-  allowed_models: []
+  allowed_models: [],
+  charts_per_tab: 1,
+  saved_layouts: 1,
+  historical_bars: '5K',
+  parallel_connections: 1,
+  technical_alerts: 0,
+  watchlist_alerts: 0,
+  no_ads: false,
+  volume_profile: false,
+  custom_timeframes: false,
+  second_intervals: false,
+  custom_second_intervals: false,
+  range_bars: false,
+  multiple_watchlists: '1',
+  data_export: false,
+  non_standard_charts: false,
+  formula_charts: false,
+  multi_condition_alerts: false,
+  time_price_opportunity: false,
+  volume_footprint: false,
+  volume_candles: false,
+  auto_chart_patterns: false,
+  unlimited_alerts: false,
+  invite_only_scripts: false,
+  tick_intervals: false,
+  pro_market_data: false,
+  priority_support: false
 };
 
 const DEFAULT_SETTINGS = {
@@ -73,13 +125,23 @@ const DEFAULT_SETTINGS = {
     order_lock_minutes: 15
   },
   promo: {
-    enabled: false,
-    title: '',
+    enabled: true,
+    title: 'Cyber Monday',
+    subtitle: 'Ưu đãi đặc biệt dành cho Trader — Nâng cấp sức mạnh biểu đồ & Quant AI',
+    cta_text: 'Khám phá các ưu đãi',
+    badge_text: 'Lên tới 70%',
+    theme_accent: '#00E5FF',
+    theme_secondary: '#10B981',
+    banner_bg_media_id: '',
+    banner_bg_url: '',
     start_iso: '',
     end_iso: '',
-    plan_discount_percent: 0,
-    wallet_bonus_percent: 0,
-    max_stack_percent: 50
+    plan_discount_percent: 30,
+    wallet_bonus_percent: 10,
+    max_stack_percent: 70,
+    inbox_messages: [
+      { id: 'inb_1', title: 'Cyber Monday đang diễn ra', body: 'Nhận ngay ưu đãi giảm giá gói dịch vụ & tặng thưởng nạp ví tự động qua VietQR.', time: 'Mới' }
+    ]
   },
   trial: {
     enabled: false,
@@ -1588,10 +1650,20 @@ export default {
           bank_configured: Boolean(settings.payment.bank_code && settings.payment.account_no),
           promo: {
             enabled: Boolean(settings.promo.enabled),
-            title: settings.promo.title || '',
+            title: settings.promo.title || 'Ưu đãi Đặc biệt',
+            subtitle: settings.promo.subtitle || '',
+            cta_text: settings.promo.cta_text || 'Khám phá các ưu đãi',
+            badge_text: settings.promo.badge_text || '',
+            theme_accent: settings.promo.theme_accent || '#00E5FF',
+            theme_secondary: settings.promo.theme_secondary || '#10B981',
+            banner_bg_media_id: settings.promo.banner_bg_media_id || '',
+            banner_bg_url: settings.promo.banner_bg_url || '',
             plan_discount_percent: Number(settings.promo.plan_discount_percent || 0),
             wallet_bonus_percent: Number(settings.promo.wallet_bonus_percent || 0),
-            end_iso: settings.promo.end_iso || ''
+            max_stack_percent: Number(settings.promo.max_stack_percent || 70),
+            start_iso: settings.promo.start_iso || '',
+            end_iso: settings.promo.end_iso || '',
+            inbox_messages: Array.isArray(settings.promo.inbox_messages) ? settings.promo.inbox_messages : []
           },
           trial: {
             enabled: Boolean(settings.trial.enabled),
@@ -1927,6 +1999,87 @@ export default {
         return jsonResponse(request, { ok: true, quotes });
       }
 
+      if (path === '/api/news/article' && method === 'GET') {
+        const rawUrl = String(url.searchParams.get('url') || '').trim();
+        if (!rawUrl || !/^https?:\/\//i.test(rawUrl)) {
+          return errResponse(request, 'Liên kết bài viết không hợp lệ.', 400);
+        }
+        let parsedTarget;
+        try {
+          parsedTarget = new URL(rawUrl);
+        } catch (_) {
+          return errResponse(request, 'Liên kết bài viết không hợp lệ.', 400);
+        }
+        const host = parsedTarget.hostname.toLowerCase();
+        // Block private/local addresses for SSRF protection
+        if (/^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|0\.0\.0\.0|::1)/.test(host)) {
+          return errResponse(request, 'Nguồn bài viết không được phép.', 403);
+        }
+
+        // First look up cached RSS summary as guaranteed fallback
+        const cachedRow = await env.DB.prepare(`SELECT * FROM news_cache WHERE url = ? LIMIT 1`).bind(rawUrl).first();
+        let extracted = {
+          title: cachedRow?.title || 'Tin thị trường',
+          source: cachedRow?.source || host,
+          url: rawUrl,
+          published_at: cachedRow?.published_at || Date.now(),
+          image: '',
+          paragraphs: cachedRow?.summary ? [cachedRow.summary] : []
+        };
+
+        try {
+          const res = await fetch(rawUrl, {
+            headers: {
+              'User-Agent': 'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36',
+              'Accept': 'text/html,application/xhtml+xml'
+            },
+            redirect: 'follow'
+          });
+          if (res.ok) {
+            const html = (await res.text()).slice(0, 350000);
+            const ogTitle = html.match(/<meta[^>]+property=["']og:title["'][^>]+content=["']([^"']+)["']/i)?.[1]
+              || html.match(/<title[^>]*>([^<]+)<\/title>/i)?.[1];
+            const ogImage = html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i)?.[1] || '';
+            const ogDesc = html.match(/<meta[^>]+(?:name=["']description["']|property=["']og:description["'])[^>]+content=["']([^"']+)["']/i)?.[1] || '';
+
+            const decodeEntities = (s) => String(s || '')
+              .replace(/&nbsp;/gi, ' ').replace(/&amp;/gi, '&').replace(/&quot;/gi, '"')
+              .replace(/&#39;|&apos;/gi, "'").replace(/&lt;/gi, '<').replace(/&gt;/gi, '>')
+              .replace(/&#(\d+);/g, (_, n) => String.fromCharCode(Number(n)))
+              .replace(/\s+/g, ' ').trim();
+
+            if (ogTitle) extracted.title = decodeEntities(ogTitle);
+            if (ogImage && /^https?:\/\//i.test(ogImage)) extracted.image = ogImage;
+
+            // Remove scripts, styles, nav, header, footer, aside before extracting <p> tags
+            const cleaned = html
+              .replace(/<(script|style|noscript|svg|nav|header|footer|aside|form)[^>]*>[\s\S]*?<\/\1>/gi, ' ');
+            const pMatches = cleaned.match(/<p[^>]*>[\s\S]*?<\/p>/gi) || [];
+            const paras = [];
+            const seenP = new Set();
+            for (const pm of pMatches) {
+              const txt = decodeEntities(pm.replace(/<[^>]+>/g, ' '));
+              if (txt.length < 38 || txt.length > 1800) continue;
+              if (/cookie|subscribe|newsletter|all rights reserved|advertisement|sign up for free|privacy policy/i.test(txt)) continue;
+              if (!seenP.has(txt)) {
+                seenP.add(txt);
+                paras.push(txt);
+              }
+              if (paras.length >= 28) break;
+            }
+            if (paras.length >= 2) {
+              extracted.paragraphs = paras;
+            } else if (ogDesc && !extracted.paragraphs.includes(decodeEntities(ogDesc))) {
+              extracted.paragraphs.unshift(decodeEntities(ogDesc));
+            }
+          }
+        } catch (_) {
+          // Gracefully return cached RSS summary
+        }
+
+        return jsonResponse(request, { ok: true, article: extracted });
+      }
+
       if (path === '/api/news' && method === 'GET') {
         const refresh = url.searchParams.get('refresh') === '1';
         const symFilter = (url.searchParams.get('symbol') || '').toUpperCase().trim();
@@ -1985,6 +2138,20 @@ export default {
         }
         await env.DB.prepare(`UPDATE users SET google_id = NULL, updated_at = ? WHERE id = ?`).bind(Date.now(), user.id).run();
         return jsonResponse(request, { ok: true, message: 'Đã gỡ liên kết Google thành công.' });
+      }
+
+      if (path === '/api/auth/delete-account' && method === 'DELETE') {
+        if (user.email.toLowerCase() === getSuperAdminEmail(env)) {
+          return errResponse(request, 'Không thể tự xóa tài khoản Super Admin gốc.', 403);
+        }
+        await env.DB.prepare(`DELETE FROM drawings WHERE user_id = ?`).bind(user.id).run();
+        await env.DB.prepare(`DELETE FROM alerts WHERE user_id = ?`).bind(user.id).run();
+        await env.DB.prepare(`DELETE FROM trade_journal WHERE user_id = ?`).bind(user.id).run();
+        await env.DB.prepare(`DELETE FROM sentinel_rules WHERE user_id = ?`).bind(user.id).run();
+        await env.DB.prepare(`DELETE FROM ai_messages WHERE user_id = ?`).bind(user.id).run();
+        await env.DB.prepare(`DELETE FROM ai_conversations WHERE user_id = ?`).bind(user.id).run();
+        await env.DB.prepare(`DELETE FROM users WHERE id = ?`).bind(user.id).run();
+        return jsonResponse(request, { ok: true, message: 'Tài khoản và dữ liệu cá nhân đã được xóa vĩnh viễn.' });
       }
 
       if (path === '/api/auth/profile' && method === 'PUT') {
