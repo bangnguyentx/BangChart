@@ -1,15 +1,18 @@
 /**
- * Kinetix Quant AI Copilot:
- * - Direct live Chart inspection + One-Shot Indicator generator + AI Draw Bridge
- * - Voice-to-Text with animated waveform, / commands, Folders, Reasoning Effort, Fast, Backtest loop
- * - User Training Profiles (Elliott, ICT, SMC, MSNR, Wyckoff...) + Document Upload (RAG) + 3 Knowledge Modes
- * - AI Sentinel Continuous Monitor: MUST choose Built-in Method or User Training Profile before turning ON!
- *   Dual-trigger (0-cost local candle-close/POI check -> calls AI only on trigger).
+ * Kinetix Quant AI Copilot v4 (Vela Quant Minimalist UX from video_2.mp4 + Full App Capabilities)
+ * - Centered Hero Welcome ("Hôm nay mình làm gì, [Tên]?") + Rotating Hint + Tab Autofill
+ * - Left Sliding Drawer (Search, Recent Chats, Training Profiles RAG, AI Sentinel, "+ Đoạn chat mới")
+ * - "+" Attachment Sheet (Thư viện ảnh, Chụp ảnh, Tệp RAG/Pine, Gợi ý)
+ * - "Tất cả thao tác nhanh" Tabbed Sheet (Biểu đồ của tôi, Chỉ báo, Chiến lược, Sửa mã của tôi, NFP & Sentinel)
+ * - Top-right "⋮" Settings Sheet (Knowledge Mode, Reasoning Effort, Fast, Backtest loop, Web Search)
+ * - Preserves 100% of One-Shot Indicator Gen, AI Draw Bridge, Voice-to-Text, Training RAG & AI Sentinel
  */
 window.KinetixAI = (function () {
   let activeConversationId = null;
   let selectedModelId = '';
   let selectedProfileId = '';
+  let knowledgeMode = 'user_docs_plus_ai';
+  let reasoningEffort = 'medium';
   let fastMode = false;
   let backtestLoop = false;
   let webSearchOn = true;
@@ -17,7 +20,55 @@ window.KinetixAI = (function () {
   let recognition = null;
   let isListening = false;
   let sentinelRules = [];
+  let conversationsCache = [];
   let lastEvalBarTime = 0;
+  let inChatStream = false;
+
+  const ROTATING_HINTS = [
+    'Chuyển sang thang logarit',
+    'Tạo Supertrend đổi màu theo xu hướng',
+    'Chuyển sang nến Heikin Ashi',
+    'Tìm các mức giá liên tục phản ứng trên chart',
+    'Phân tích cấu trúc BOS/CHoCH và vùng OB hiện tại'
+  ];
+  const TRY_LABELS = ['Biểu đồ của tôi', 'Chỉ báo', 'Chiến lược', 'Sửa mã của tôi'];
+  let hintIdx = 0;
+  let hintTimer = null;
+
+  const QUICK_ACTION_TABS = {
+    chart: {
+      label: 'Biểu đồ của tôi',
+      items: [
+        'Giải thích các công cụ và chỉ báo đang mở trên biểu đồ của tôi',
+        'Xem biểu đồ của tôi và gợi ý một chỉ báo phù hợp nhất để giao dịch',
+        'Xem biểu đồ hiện tại và đề xuất kịch bản Long/Short kèm SL, TP1 (BE), TP2'
+      ]
+    },
+    indicator: {
+      label: 'Chỉ báo',
+      items: [
+        'Tạo chỉ báo SMC tự động vẽ cấu trúc BOS/CHoCH, mũi tên Entry và vùng OB có bảng Inputs/Style',
+        'Tạo chỉ báo Supertrend đổi màu theo xu hướng gắn trực tiếp lên biểu đồ',
+        'Tạo chỉ báo VWAP + Độ lệch chuẩn ±2σ để bắt điểm hồi quy'
+      ]
+    },
+    strategy: {
+      label: 'Chiến lược',
+      items: [
+        'Lập kế hoạch vào lệnh đa khung theo phương pháp Elliott / SMC với tỷ lệ RR tối thiểu 1:2',
+        'Đánh giá rủi ro quét thanh khoản 2 đầu trước tin NFP / CPI / FOMC',
+        'Kiểm tra điều kiện vô hiệu hóa setup (Invalidation) của xu hướng hiện tại'
+      ]
+    },
+    code: {
+      label: 'Sửa mã của tôi',
+      items: [
+        'Sửa lỗi trong script Pine Script / JS của tôi',
+        'Kiểm tra script của tôi xem có bị repaint không và sửa mọi chỗ bị repaint',
+        'Giải thích từng bước cách hoạt động của chỉ báo trong trình soạn thảo Pine Editor'
+      ]
+    }
+  };
 
   const BUILTIN_METHODS = [
     'SMC (Smart Money Concepts)',
@@ -33,30 +84,218 @@ window.KinetixAI = (function () {
     if (inp) {
       window.KinetixStorage.attachTelexGuard(inp, () => sendMessage());
       inp.addEventListener('input', () => {
-        if (inp.value === '/') openSlashCommandsSheet();
+        if (inp.value === '/') openQuickActionsSheet();
       });
     }
-    renderWelcomeMessage();
+    startHintRotation();
+    refreshHeroGreeting();
     loadSentinelRules();
+    loadRecentConversations();
   }
 
-  function renderWelcomeMessage() {
+  function startHintRotation() {
+    if (hintTimer) clearInterval(hintTimer);
+    hintTimer = setInterval(() => {
+      hintIdx = (hintIdx + 1) % ROTATING_HINTS.length;
+      const inp = document.getElementById('ai-chat-input');
+      if (inp && !inp.value) inp.placeholder = ROTATING_HINTS[hintIdx];
+      const tr = document.getElementById('vq-try-rotator');
+      if (tr) tr.textContent = TRY_LABELS[hintIdx % TRY_LABELS.length];
+    }, 3400);
+  }
+
+  function acceptRotatingHint() {
+    const inp = document.getElementById('ai-chat-input');
+    if (!inp) return;
+    inp.value = ROTATING_HINTS[hintIdx];
+    inp.focus();
+  }
+
+  function refreshHeroGreeting() {
+    const u = window.KinetixApp?.getCurrentUser?.();
+    const rawName = u ? (u.name || u.email.split('@')[0]) : 'bạn';
+    const firstWord = rawName.trim().split(/\s+/).slice(-1)[0] || 'bạn';
+    const el = document.getElementById('vq-hero-greeting');
+    if (el) el.textContent = `Hôm nay mình làm gì, ${firstWord}?`;
+  }
+
+  function setChatStreamMode(active) {
+    inChatStream = active;
+    const hero = document.getElementById('vq-hero-stage');
     const list = document.getElementById('ai-messages-list');
-    if (!list || list.children.length > 0) return;
-    list.innerHTML = `
-      <div class="ai-msg assistant">
-        <strong>Kinetix Quant AI sẵn sàng.</strong>
-        Tôi có thể đọc trực tiếp biểu đồ đang mở, viết Indicator chạy ngay trên Chart (tự tạo bảng Inputs/Style), phân tích tin NFP/CPI/FOMC đa khung, và theo dõi chart liên tục theo phương pháp bạn huấn luyện (ví dụ: Elliott hiện đại nâng cao).
+    const dock = document.getElementById('vq-bottom-composer-dock');
+    const card = document.getElementById('vq-hero-composer-host');
+
+    if (active) {
+      hero?.classList.add('hidden');
+      list?.classList.remove('hidden');
+      dock?.classList.remove('hidden');
+      if (card && dock && !dock.contains(card)) dock.appendChild(card);
+    } else {
+      list?.classList.add('hidden');
+      dock?.classList.add('hidden');
+      hero?.classList.remove('hidden');
+      if (card && hero && !hero.contains(card)) {
+        const tryBtn = hero.querySelector('.vq-try-pill');
+        hero.insertBefore(card, tryBtn || null);
+      }
+      refreshHeroGreeting();
+    }
+  }
+
+  async function loadRecentConversations() {
+    if (!window.KinetixStorage.getToken() || !window.KinetixStorage.getApiBase()) return;
+    try {
+      const res = await window.KinetixStorage.api('/api/ai/conversations');
+      conversationsCache = res.conversations || [];
+      renderRecentCardOnHero();
+      renderDrawerHistory('');
+    } catch (_) {}
+  }
+
+  function renderRecentCardOnHero() {
+    const slot = document.getElementById('vq-recent-card-slot');
+    if (!slot) return;
+    const latest = conversationsCache[0];
+    if (!latest) {
+      slot.innerHTML = '';
+      return;
+    }
+    slot.innerHTML = `
+      <div class="vq-recent-card" onclick="window.KinetixAI.loadConversation('${latest.id}')">
+        <div style="min-width:0;">
+          <div style="font-size:11.5px;color:var(--text-muted);margin-bottom:2px;">Đoạn chat gần nhất của bạn</div>
+          <div style="font-size:13.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${window.KinetixStorage.escapeHtml(latest.title)}</div>
+        </div>
+        <span style="color:var(--text-muted);font-size:16px;">›</span>
+      </div>`;
+  }
+
+  function openLeftDrawer() {
+    document.getElementById('ai-drawer-backdrop')?.classList.add('open');
+    document.getElementById('ai-left-drawer')?.classList.add('open');
+    loadRecentConversations();
+  }
+
+  function closeLeftDrawer() {
+    document.getElementById('ai-drawer-backdrop')?.classList.remove('open');
+    document.getElementById('ai-left-drawer')?.classList.remove('open');
+  }
+
+  function renderDrawerHistory(q = '') {
+    const host = document.getElementById('ai-drawer-history-list');
+    if (!host) return;
+    const low = q.trim().toLowerCase();
+    const list = conversationsCache.filter(c => !low || (c.title || '').toLowerCase().includes(low));
+    host.innerHTML = list.length ? list.map(c => `
+      <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;padding:9px 8px;border-radius:8px;cursor:pointer;background:${c.id === activeConversationId ? 'var(--bg-surface-2)' : 'transparent'};" onclick="window.KinetixAI.loadConversation('${c.id}');window.KinetixAI.closeLeftDrawer();">
+        <div style="min-width:0;">
+          <div style="font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${window.KinetixStorage.escapeHtml(c.title)}</div>
+          <div style="font-size:11px;color:var(--text-muted);">${window.KinetixStorage.escapeHtml(c.symbol || '')} · ${window.KinetixStorage.escapeHtml(c.timeframe || '')}</div>
+        </div>
+        <button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();window.KinetixAI.deleteConversation('${c.id}')">✕</button>
       </div>
-    `;
+    `).join('') : '<div style="font-size:12.5px;color:var(--text-muted);padding:8px;">Chưa có lịch sử trò chuyện.</div>';
+  }
+
+  function openAttachSheet() {
+    window.KinetixApp.openSheet('Thêm vào tin nhắn', `
+      <div class="card" style="padding:4px 14px;">
+        <div class="menu-list-row" onclick="window.KinetixApp.closeSheet();window.KinetixAI.attachChartSnapshot()">
+          <div class="menu-list-left"><span>Chụp trạng thái Biểu đồ hiện tại</span></div><span>›</span>
+        </div>
+        <div class="menu-list-row" onclick="window.KinetixApp.closeSheet();window.KinetixAI.openTrainingProfilesSheet()">
+          <div class="menu-list-left"><span>Tệp phương pháp & Hồ sơ Huấn luyện (RAG)</span></div><span>›</span>
+        </div>
+        <div class="menu-list-row" onclick="window.KinetixApp.closeSheet();window.KinetixApp.openPineEditorModal()">
+          <div class="menu-list-left"><span>Mở Trình soạn thảo Pine Script</span></div><span>›</span>
+        </div>
+        <div class="menu-list-row" onclick="window.KinetixApp.closeSheet();window.KinetixAI.openQuickActionsSheet()">
+          <div class="menu-list-left"><span>Gợi ý câu lệnh nhanh</span></div><span>›</span>
+        </div>
+      </div>
+    `);
+  }
+
+  function attachChartSnapshot() {
+    const sym = window.KinetixChart.getSymbol();
+    const tf = window.KinetixChart.getTf();
+    const inp = document.getElementById('ai-chat-input');
+    if (inp) {
+      inp.value = `Phân tích trực tiếp biểu đồ ${sym} khung ${tf} hiện tại: cấu trúc sóng, vùng thanh khoản và điểm vào tối ưu.`;
+      inp.focus();
+    }
+  }
+
+  function openQuickActionsSheet(activeKey = 'chart') {
+    const keys = Object.keys(QUICK_ACTION_TABS);
+    const active = QUICK_ACTION_TABS[activeKey] || QUICK_ACTION_TABS.chart;
+    window.KinetixApp.openSheet('Tất cả thao tác nhanh', `
+      <div style="display:flex;gap:6px;overflow-x:auto;margin-bottom:12px;">
+        ${keys.map(k => `<button class="chip-btn ${k === activeKey ? 'active' : ''}" onclick="window.KinetixAI.openQuickActionsSheet('${k}')">${QUICK_ACTION_TABS[k].label}</button>`).join('')}
+      </div>
+      <div style="display:flex;flex-direction:column;gap:8px;">
+        ${active.items.map(promptStr => `
+          <div class="card" style="margin:0;padding:12px 14px;cursor:pointer;display:flex;justify-content:space-between;align-items:center;gap:8px;" onclick="window.KinetixAI.runQuickAction('${activeKey}', '${window.KinetixStorage.escapeHtml(promptStr)}')">
+            <span style="font-size:13.5px;line-height:1.4;">${window.KinetixStorage.escapeHtml(promptStr)}</span>
+            <span style="color:var(--text-muted);">›</span>
+          </div>
+        `).join('')}
+      </div>
+    `);
+  }
+
+  function runQuickAction(tabKey, text) {
+    window.KinetixApp.closeSheet();
+    const mode = tabKey === 'indicator' ? 'indicator_gen' : 'chat';
+    sendMessage(text, mode);
+  }
+
+  function openAiSettingsSheet() {
+    window.KinetixApp.openSheet('Tùy chọn Quant AI & Sentinel', `
+      <div class="card">
+        <div class="field"><label>Chế độ dùng Kiến thức & RAG</label>
+          <select class="select" onchange="window.KinetixAI.setAiOption('knowledgeMode', this.value)">
+            <option value="user_docs_plus_ai" ${knowledgeMode === 'user_docs_plus_ai' ? 'selected' : ''}>File user + Kiến thức AI</option>
+            <option value="ai_only" ${knowledgeMode === 'ai_only' ? 'selected' : ''}>Chỉ kiến thức AI</option>
+            <option value="interactive_coach" ${knowledgeMode === 'interactive_coach' ? 'selected' : ''}>Gia sư chỉ tay vẽ chart</option>
+          </select>
+        </div>
+        <div class="field"><label>Mức độ Suy luận (Reasoning Effort)</label>
+          <select class="select" onchange="window.KinetixAI.setAiOption('reasoningEffort', this.value)">
+            <option value="low" ${reasoningEffort === 'low' ? 'selected' : ''}>Thấp (Nhanh)</option>
+            <option value="medium" ${reasoningEffort === 'medium' ? 'selected' : ''}>Trung bình</option>
+            <option value="high" ${reasoningEffort === 'high' ? 'selected' : ''}>Cao (Phân tích sâu)</option>
+          </select>
+        </div>
+        <div class="switch-row"><span>Chế độ Fast (Phản hồi ngắn gọn tốc độ cao)</span><input type="checkbox" class="ios-switch" ${fastMode ? 'checked' : ''} onchange="window.KinetixAI.setAiOption('fastMode', this.checked)"></div>
+        <div class="switch-row"><span>Backtest Loop (Tự kiểm tra điều kiện vô hiệu hóa)</span><input type="checkbox" class="ios-switch" ${backtestLoop ? 'checked' : ''} onchange="window.KinetixAI.setAiOption('backtestLoop', this.checked)"></div>
+        <div class="switch-row"><span>Đính kèm Tin tức uy tín & Live Web Search</span><input type="checkbox" class="ios-switch" ${webSearchOn ? 'checked' : ''} onchange="window.KinetixAI.setAiOption('webSearchOn', this.checked)"></div>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+        <button class="btn btn-primary" style="flex:1;" onclick="window.KinetixAI.openSentinelModal()">Mở AI Sentinel Live</button>
+        <button class="btn" style="flex:1;" onclick="window.KinetixAI.openTrainingProfilesSheet()">Hồ sơ Huấn luyện</button>
+      </div>
+    `);
+  }
+
+  function setAiOption(k, v) {
+    if (k === 'knowledgeMode') knowledgeMode = v;
+    if (k === 'reasoningEffort') reasoningEffort = v;
+    if (k === 'fastMode') fastMode = Boolean(v);
+    if (k === 'backtestLoop') backtestLoop = Boolean(v);
+    if (k === 'webSearchOn') webSearchOn = Boolean(v);
   }
 
   function appendMessage(role, content, meta = {}) {
+    if (!inChatStream) setChatStreamMode(true);
     const list = document.getElementById('ai-messages-list');
     if (!list) return;
     const div = document.createElement('div');
     div.className = `ai-msg ${role}`;
-    const safeText = (role === 'assistant' && window.KinetixUI) ? window.KinetixUI.renderMarkdown(content) : window.KinetixStorage.escapeHtml(content);
+    const safeText = (role === 'assistant' && window.KinetixUI)
+      ? window.KinetixUI.renderMarkdown(content)
+      : window.KinetixStorage.escapeHtml(content);
     let extraHtml = '';
 
     if (meta.generated_indicator) {
@@ -67,19 +306,14 @@ window.KinetixAI = (function () {
         <div style="margin-top:10px;padding:10px;border-radius:8px;background:var(--bg-surface-1);border:1px solid var(--border-accent);">
           <div style="font-size:12px;font-weight:600;margin-bottom:6px;">Chỉ báo mới: ${window.KinetixStorage.escapeHtml(meta.generated_indicator.name)}</div>
           <button class="btn btn-sm btn-primary" onclick="window.KinetixAI.injectGeneratedIndicator('${indId}')">Gắn trực tiếp lên Biểu đồ</button>
-        </div>
-      `;
+        </div>`;
     }
 
     if (Array.isArray(meta.draw_commands) && meta.draw_commands.length) {
       const drwId = 'ai_drw_' + Date.now().toString(36);
       window._kinetixPendingDraws = window._kinetixPendingDraws || {};
       window._kinetixPendingDraws[drwId] = meta.draw_commands;
-      extraHtml += `
-        <div style="margin-top:8px;">
-          <button class="btn btn-sm" onclick="window.KinetixAI.applyPendingDraws('${drwId}')">Vẽ ${meta.draw_commands.length} vùng minh họa lên Biểu đồ</button>
-        </div>
-      `;
+      extraHtml += `<div style="margin-top:8px;"><button class="btn btn-sm" onclick="window.KinetixAI.applyPendingDraws('${drwId}')">Vẽ ${meta.draw_commands.length} vùng minh họa lên Biểu đồ</button></div>`;
     }
 
     if (meta.model_used) {
@@ -94,11 +328,7 @@ window.KinetixAI = (function () {
   function injectGeneratedIndicator(key) {
     const ind = window._kinetixPendingIndicators?.[key];
     if (!ind) return;
-    const ok = window.KinetixChart.addIndicator({
-      name: ind.name,
-      js_code: ind.js_code,
-      schema: ind.inputs || []
-    });
+    const ok = window.KinetixChart.addIndicator({ name: ind.name, js_code: ind.js_code, schema: ind.inputs || [] });
     if (ok) {
       window.KinetixApp.switchTab('chart');
       window.KinetixApp.toast(`Đã gắn chỉ báo "${ind.name}" lên biểu đồ!`);
@@ -110,30 +340,45 @@ window.KinetixAI = (function () {
     if (!cmds) return;
     window.KinetixChart.applyAiDrawCommands(cmds);
     window.KinetixApp.switchTab('chart');
-    window.KinetixApp.toast('Đã vẽ vùng phân tích AI trực tiếp lên chart.');
+    window.KinetixApp.toast('Đã vẽ vùng phân tích AI lên biểu đồ.');
   }
 
   async function sendMessage(overrideText, overrideMode) {
     const inp = document.getElementById('ai-chat-input');
     const text = (overrideText ?? inp?.value ?? '').trim();
     if (!text) return;
+
+    // Instant local chart shortcuts (matching video_2.mp4 hints!)
+    if (/^chuyển sang thang logarit$/i.test(text)) {
+      if (inp) inp.value = '';
+      window.KinetixChart.toggleLogScale();
+      window.KinetixApp.switchTab('chart');
+      return;
+    }
+    if (/^chuyển sang nến heikin ashi$/i.test(text)) {
+      if (inp) inp.value = '';
+      window.KinetixChart.setChartType('heikin_ashi');
+      window.KinetixApp.switchTab('chart');
+      window.KinetixApp.toast('Đã chuyển sang biểu đồ Heikin Ashi.');
+      return;
+    }
+
     if (!window.KinetixStorage.getToken()) {
       window.KinetixApp.toast('Vui lòng đăng nhập để sử dụng Quant AI.');
-      window.KinetixApp.openAuthModal();
+      window.KinetixApp.openAuthModal('welcome');
       return;
     }
 
     if (inp && !overrideText) inp.value = '';
-    const modeToUse = overrideMode || pendingMode;
+    const autoIndMode = /(tạo chỉ báo|viết indicator|tạo supertrend|vẽ bos|indicator)/i.test(text) ? 'indicator_gen' : 'chat';
+    const modeToUse = overrideMode || (pendingMode !== 'chat' ? pendingMode : autoIndMode);
     pendingMode = 'chat';
     appendMessage('user', text);
 
     const sendBtn = document.getElementById('btn-ai-send');
-    if (sendBtn) { sendBtn.disabled = true; sendBtn.textContent = 'Đang xử lý...'; }
+    if (sendBtn) sendBtn.disabled = true;
 
     try {
-      const knowledgeMode = document.getElementById('ai-knowledge-mode')?.value || 'user_docs_plus_ai';
-      const reasoning = document.getElementById('ai-reasoning-effort')?.value || 'medium';
       const res = await window.KinetixStorage.api('/api/ai/chat', {
         method: 'POST',
         body: {
@@ -143,7 +388,7 @@ window.KinetixAI = (function () {
           model_id: selectedModelId || undefined,
           profile_id: selectedProfileId || undefined,
           knowledge_mode: knowledgeMode,
-          reasoning_effort: reasoning,
+          reasoning_effort: reasoningEffort,
           fast_mode: fastMode,
           backtest_loop: backtestLoop,
           include_news: webSearchOn,
@@ -156,6 +401,7 @@ window.KinetixAI = (function () {
 
       activeConversationId = res.conversation_id || activeConversationId;
       appendMessage('assistant', res.content, res);
+      loadRecentConversations();
 
       if (res.generated_indicator && modeToUse === 'indicator_gen') {
         const autoOk = window.KinetixChart.addIndicator({
@@ -163,7 +409,7 @@ window.KinetixAI = (function () {
           js_code: res.generated_indicator.js_code,
           schema: res.generated_indicator.inputs || []
         });
-        if (autoOk) window.KinetixApp.toast(`AI đã tự động gắn chỉ báo "${res.generated_indicator.name}" lên Chart!`);
+        if (autoOk) window.KinetixApp.toast(`AI đã gắn chỉ báo "${res.generated_indicator.name}" lên Chart!`);
       }
       if (Array.isArray(res.draw_commands) && res.draw_commands.length) {
         window.KinetixChart.applyAiDrawCommands(res.draw_commands);
@@ -171,7 +417,7 @@ window.KinetixAI = (function () {
     } catch (err) {
       appendMessage('assistant', `Không thể xử lý yêu cầu: ${err.message}`);
     } finally {
-      if (sendBtn) { sendBtn.disabled = false; sendBtn.textContent = 'Gửi'; }
+      if (sendBtn) sendBtn.disabled = false;
     }
   }
 
@@ -180,60 +426,20 @@ window.KinetixAI = (function () {
     const tf = window.KinetixChart.getTf();
     const inp = document.getElementById('ai-chat-input');
     if (!inp) return;
-    if (kind === 'my_chart') {
-      inp.value = `Phân tích cấu trúc giá, vùng thanh khoản và kịch bản Long/Short hiện tại của ${sym} khung ${tf}.`;
-    } else if (kind === 'indicator_gen') {
+    if (kind === 'indicator_gen') {
       pendingMode = 'indicator_gen';
-      inp.value = `Tạo chỉ báo SMC tự động vẽ cấu trúc BOS/CHoCH, mũi tên Entry và vùng OB cho ${sym} có đầy đủ bảng Inputs & Style.`;
-      window.KinetixApp.toast('Đã bật chế độ AI viết Indicator gắn trực tiếp lên Chart.');
-    } else if (kind === 'strategy') {
-      inp.value = `Xây dựng kế hoạch vào lệnh cho ${sym} (${tf}) gồm Entry, SL, TP1 (1R dời hòa vốn), TP2 (2R) và điều kiện vô hiệu hóa.`;
-    } else if (kind === 'nfp') {
-      inp.value = `Tổng hợp tin tức nóng mới nhất và đánh giá rủi ro biến động NFP/CPI/FOMC ảnh hưởng đến ${sym}.`;
-    } else if (kind === 'fix_code') {
-      inp.value = `Kiểm tra lỗi và chuyển đoạn Pine Script sau sang chỉ báo Kinetix JS tối ưu: \n`;
+      inp.value = `Tạo chỉ báo SMC tự động vẽ cấu trúc BOS/CHoCH, mũi tên Entry và vùng OB cho ${sym} có bảng Inputs & Style.`;
+    } else {
+      inp.value = `Phân tích cấu trúc giá, vùng thanh khoản và kịch bản Long/Short của ${sym} khung ${tf}.`;
     }
     inp.focus();
   }
 
-  function openSlashCommandsSheet() {
-    window.KinetixApp.openSheet('Lệnh nhanh (/ commands)', `
-      <div style="display:flex;flex-direction:column;gap:8px;">
-        <button class="btn" style="justify-content:flex-start;" onclick="window.KinetixApp.closeSheet();window.KinetixAI.applyQuickPrompt('my_chart')">/chart — Đọc và phân tích biểu đồ đang mở</button>
-        <button class="btn" style="justify-content:flex-start;" onclick="window.KinetixApp.closeSheet();window.KinetixAI.applyQuickPrompt('indicator_gen')">/indicator — AI tự viết chỉ báo & gắn thẳng lên chart</button>
-        <button class="btn" style="justify-content:flex-start;" onclick="window.KinetixApp.closeSheet();window.KinetixAI.applyQuickPrompt('strategy')">/plan — Lập kịch bản Entry / SL / TP1-BE / TP2</button>
-        <button class="btn" style="justify-content:flex-start;" onclick="window.KinetixApp.closeSheet();window.KinetixAI.applyQuickPrompt('nfp')">/macro — Đọc tin tức uy tín & đánh giá NFP/FOMC</button>
-        <button class="btn" style="justify-content:flex-start;" onclick="window.KinetixApp.closeSheet();window.KinetixAI.openSentinelModal()">/sentinel — Bật theo dõi chart liên tục theo phương pháp</button>
-      </div>
-    `);
-  }
-
-  function toggleFast() {
-    fastMode = !fastMode;
-    document.getElementById('btn-ai-fast')?.classList.toggle('active', fastMode);
-  }
-
-  function toggleBacktestLoop() {
-    backtestLoop = !backtestLoop;
-    document.getElementById('btn-ai-backtest-loop')?.classList.toggle('active', backtestLoop);
-  }
-
-  function toggleWebSearch() {
-    webSearchOn = !webSearchOn;
-    document.getElementById('btn-ai-web-search')?.classList.toggle('active', webSearchOn);
-  }
-
   function toggleVoice() {
     const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
-    if (!SpeechRec) {
-      window.KinetixApp.toast('Trình duyệt hiện tại không hỗ trợ nhập giọng nói.');
-      return;
-    }
+    if (!SpeechRec) return window.KinetixApp.toast('Trình duyệt hiện tại không hỗ trợ nhập giọng nói.');
     const btn = document.getElementById('btn-ai-voice');
-    if (isListening && recognition) {
-      recognition.stop();
-      return;
-    }
+    if (isListening && recognition) return recognition.stop();
     recognition = new SpeechRec();
     recognition.lang = 'vi-VN';
     recognition.interimResults = true;
@@ -242,13 +448,13 @@ window.KinetixAI = (function () {
       if (btn) btn.innerHTML = '<div class="voice-wave"><span></span><span></span><span></span></div>';
     };
     recognition.onresult = (e) => {
-      const transcript = Array.from(e.results).map(r => r[0].transcript).join('');
+      const t = Array.from(e.results).map(r => r[0].transcript).join('');
       const inp = document.getElementById('ai-chat-input');
-      if (inp) inp.value = transcript;
+      if (inp) inp.value = t;
     };
     recognition.onend = () => {
       isListening = false;
-      if (btn) btn.innerHTML = '<svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
+      if (btn) btn.innerHTML = '<svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>';
     };
     recognition.start();
   }
@@ -257,30 +463,8 @@ window.KinetixAI = (function () {
     activeConversationId = null;
     const list = document.getElementById('ai-messages-list');
     if (list) list.innerHTML = '';
-    renderWelcomeMessage();
-    window.KinetixApp.toast('Đã tạo cuộc trò chuyện mới.');
-  }
-
-  async function openConversationsSheet() {
-    if (!window.KinetixStorage.getToken()) return window.KinetixApp.openAuthModal();
-    try {
-      const res = await window.KinetixStorage.api('/api/ai/conversations');
-      const items = res.conversations || [];
-      window.KinetixApp.openSheet('Thư mục & Lịch sử Chat AI', `
-        <button class="btn btn-primary btn-sm" style="margin-bottom:12px;" onclick="window.KinetixAI.newConversation();window.KinetixApp.closeSheet();">+ Cuộc trò chuyện mới</button>
-        ${items.length ? items.map(c => `
-          <div class="card" style="padding:10px 12px;display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="window.KinetixAI.loadConversation('${c.id}')">
-            <div style="min-width:0;">
-              <div style="font-weight:600;font-size:13px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${window.KinetixStorage.escapeHtml(c.title)}</div>
-              <div style="font-size:11px;color:var(--text-secondary);">${window.KinetixStorage.escapeHtml(c.folder_name)} · ${window.KinetixStorage.escapeHtml(c.symbol)} ${window.KinetixStorage.escapeHtml(c.timeframe)}</div>
-            </div>
-            <button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();window.KinetixAI.deleteConversation('${c.id}')">Xóa</button>
-          </div>
-        `).join('') : '<p style="color:var(--text-secondary);">Chưa có lịch sử trò chuyện.</p>'}
-      `);
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    setChatStreamMode(false);
+    loadRecentConversations();
   }
 
   async function loadConversation(id) {
@@ -289,68 +473,49 @@ window.KinetixAI = (function () {
       activeConversationId = id;
       const list = document.getElementById('ai-messages-list');
       if (list) list.innerHTML = '';
+      setChatStreamMode(true);
       for (const m of (res.messages || [])) appendMessage(m.role, m.content, m.meta || {});
-      window.KinetixApp.closeSheet();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    } catch (err) { window.KinetixApp.toast(err.message); }
   }
 
   async function deleteConversation(id) {
-    try {
-      await window.KinetixStorage.api(`/api/ai/conversations/${id}`, { method: 'DELETE' });
-      if (activeConversationId === id) newConversation();
-      openConversationsSheet();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    await window.KinetixStorage.api(`/api/ai/conversations/${id}`, { method: 'DELETE' }).catch(() => {});
+    if (activeConversationId === id) newConversation();
+    loadRecentConversations();
   }
 
   function openModelPickerSheet() {
     const models = window.KinetixApp.getPublicConfig()?.models || [];
-    window.KinetixApp.openSheet('Chọn Model AI', `
-      <input id="model-search-inp" class="input" style="margin-bottom:12px;" placeholder="Tìm model (GPT, Claude, Gemini, DeepSeek...)" oninput="window.KinetixAI.filterModels(this.value)">
-      <div id="model-picker-list"></div>
-    `);
-    window.KinetixStorage.attachTelexGuard(document.getElementById('model-search-inp'));
-    renderModelList(models, '');
-  }
-
-  function renderModelList(models, q) {
-    const host = document.getElementById('model-picker-list');
-    if (!host) return;
-    const filtered = models.filter(m => !q || m.display_name.toLowerCase().includes(q.toLowerCase()) || m.model_id.toLowerCase().includes(q.toLowerCase()));
-    host.innerHTML = filtered.length ? filtered.map(m => `
-      <div class="card" style="padding:10px 12px;cursor:pointer;border-color:${selectedModelId === m.id ? 'var(--accent)' : 'var(--border-subtle)'}" onclick="window.KinetixAI.selectModel('${m.id}', '${window.KinetixStorage.escapeHtml(m.display_name)}')">
-        <div style="display:flex;justify-content:space-between;align-items:center;">
-          <strong>${window.KinetixStorage.escapeHtml(m.display_name)}</strong>
-          <span class="mono" style="font-size:11px;color:var(--text-secondary);">x${m.token_multiplier}</span>
-        </div>
-        <div style="font-size:11px;color:var(--text-muted);">${window.KinetixStorage.escapeHtml(m.model_id)} ${m.supports_reasoning ? '· Reasoning' : ''}</div>
+    window.KinetixApp.openSheet('CHỌN MÔ HÌNH AI', `
+      <div class="card" style="padding:10px 12px;cursor:pointer;border-color:${!selectedModelId ? 'var(--accent)' : 'var(--border-subtle)'};" onclick="window.KinetixAI.selectModel('', 'Tự động')">
+        <div style="display:flex;justify-content:space-between;"><strong>Tự động</strong><span>${!selectedModelId ? '✓' : ''}</span></div>
+        <div style="font-size:11.5px;color:var(--text-muted);">Tự chọn model tối ưu nhất đang hoạt động</div>
       </div>
-    `).join('') : '<p style="color:var(--text-secondary);">Admin chưa thêm model AI nào trong bảng Quản trị.</p>';
-  }
-
-  function filterModels(q) {
-    renderModelList(window.KinetixApp.getPublicConfig()?.models || [], q);
+      ${models.map(m => `
+        <div class="card" style="padding:10px 12px;cursor:pointer;border-color:${selectedModelId === m.id ? 'var(--accent)' : 'var(--border-subtle)'}" onclick="window.KinetixAI.selectModel('${m.id}', '${window.KinetixStorage.escapeHtml(m.display_name)}')">
+          <div style="display:flex;justify-content:space-between;align-items:center;">
+            <strong>${window.KinetixStorage.escapeHtml(m.display_name)}</strong>
+            <span class="mono" style="font-size:11px;color:var(--text-secondary);">x${m.token_multiplier} ${selectedModelId === m.id ? '✓' : ''}</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);">${window.KinetixStorage.escapeHtml(m.model_id)}</div>
+        </div>
+      `).join('')}
+    `);
   }
 
   function selectModel(id, name) {
     selectedModelId = id;
     const btn = document.getElementById('btn-ai-model-label');
-    if (btn) btn.textContent = `Model: ${name.slice(0, 18)}`;
+    if (btn) btn.textContent = `${name.slice(0, 16)} ⌄`;
     window.KinetixApp.closeSheet();
   }
 
-  // --------------------------------------------------------------------------
-  // USER TRAINING PROFILES (ELLIOTT / ICT / SMC / UPLOAD RAG DOCS)
-  // --------------------------------------------------------------------------
+  // TRAINING PROFILES (ELLIOTT / ICT / SMC / RAG DOCS)
   async function openTrainingProfilesSheet() {
-    if (!window.KinetixStorage.getToken()) return window.KinetixApp.openAuthModal();
+    if (!window.KinetixStorage.getToken()) return window.KinetixApp.openAuthModal('welcome');
     try {
       const res = await window.KinetixStorage.api('/api/training/profiles');
       const profiles = res.profiles || [];
-      window._kinetixProfilesCache = profiles;
       window.KinetixApp.openSheet('Huấn luyện AI (Elliott / ICT / SMC / RAG)', `
         <div class="card">
           <div class="card-title">Tạo / Cập nhật Hồ sơ Huấn luyện mới</div>
@@ -370,11 +535,9 @@ window.KinetixAI = (function () {
               </select>
             </div>
           </div>
-          <div class="field"><label>Quy tắc cốt lõi dạy AI (vào lệnh, đếm sóng, lọc nhiễu, SL/TP)</label><textarea id="tr-rules" class="textarea" placeholder="Nhập chi tiết quy tắc giao dịch, mẫu hình cấm vào lệnh, quản trị vốn..."></textarea></div>
+          <div class="field"><label>Quy tắc cốt lõi dạy AI</label><textarea id="tr-rules" class="textarea" placeholder="Nhập chi tiết quy tắc giao dịch, đếm sóng, SL/TP..."></textarea></div>
           <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixAI.saveTrainingProfile()">Lưu Hồ sơ Huấn luyện</button>
         </div>
-
-        <div style="font-size:13px;font-weight:600;margin:12px 0 8px;">Danh sách Hồ sơ đã huấn luyện (${profiles.length})</div>
         ${profiles.map(p => `
           <div class="card" style="border-color:${selectedProfileId === p.id ? 'var(--accent)' : 'var(--border-subtle)'}">
             <div class="card-title">
@@ -384,82 +547,59 @@ window.KinetixAI = (function () {
                 <button class="btn btn-sm btn-ghost" onclick="window.KinetixAI.deleteProfile('${p.id}')">Xóa</button>
               </div>
             </div>
-            <div style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">${window.KinetixStorage.escapeHtml(p.rules_prompt).slice(0, 180)}</div>
-            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Tài liệu RAG đã nạp: ${(p.docs || []).map(d => d.filename).join(', ') || 'Chưa có'}</div>
-            <div style="display:flex;gap:6px;">
-              <input type="file" id="tr-doc-file-${p.id}" accept=".txt,.md,.csv,.json" class="hidden" onchange="window.KinetixAI.uploadProfileDoc('${p.id}', this)">
-              <button class="btn btn-sm" onclick="document.getElementById('tr-doc-file-${p.id}').click()">+ Nạp file tài liệu (.txt/.md)</button>
-            </div>
+            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Tài liệu RAG: ${(p.docs || []).map(d => d.filename).join(', ') || 'Chưa có'}</div>
+            <input type="file" id="tr-doc-file-${p.id}" accept=".txt,.md,.csv,.json" class="hidden" onchange="window.KinetixAI.uploadProfileDoc('${p.id}', this)">
+            <button class="btn btn-sm" onclick="document.getElementById('tr-doc-file-${p.id}').click()">+ Nạp file tài liệu (.txt/.md)</button>
           </div>
         `).join('')}
       `, true);
       window.KinetixStorage.attachTelexGuard(document.getElementById('tr-name'));
       window.KinetixStorage.attachTelexGuard(document.getElementById('tr-rules'));
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    } catch (err) { window.KinetixApp.toast(err.message); }
   }
 
   async function saveTrainingProfile() {
     const name = document.getElementById('tr-name')?.value.trim();
-    const category = document.getElementById('tr-cat')?.value || 'Custom';
-    const knowledge_mode = document.getElementById('tr-mode')?.value || 'user_docs_plus_ai';
-    const rules_prompt = document.getElementById('tr-rules')?.value.trim() || '';
-    if (!name) return window.KinetixApp.toast('Vui lòng đặt tên cho Hồ sơ Huấn luyện.');
-    try {
-      await window.KinetixStorage.api('/api/training/profiles', {
-        method: 'POST',
-        body: { name, category, knowledge_mode, rules_prompt }
-      });
-      window.KinetixApp.toast(`Đã lưu hồ sơ "${name}".`);
-      openTrainingProfilesSheet();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    if (!name) return window.KinetixApp.toast('Vui lòng đặt tên Hồ sơ.');
+    await window.KinetixStorage.api('/api/training/profiles', {
+      method: 'POST',
+      body: {
+        name,
+        category: document.getElementById('tr-cat')?.value || 'Custom',
+        knowledge_mode: document.getElementById('tr-mode')?.value || 'user_docs_plus_ai',
+        rules_prompt: document.getElementById('tr-rules')?.value.trim() || ''
+      }
+    });
+    window.KinetixApp.toast(`Đã lưu hồ sơ "${name}".`);
+    openTrainingProfilesSheet();
   }
 
   async function uploadProfileDoc(profileId, inputEl) {
     const file = inputEl.files?.[0];
     if (!file) return;
-    try {
-      const content_text = await file.text();
-      await window.KinetixStorage.api(`/api/training/profiles/${profileId}/docs`, {
-        method: 'POST',
-        body: { filename: file.name, content_text }
-      });
-      window.KinetixApp.toast(`Đã nạp tài liệu "${file.name}" vào kho RAG!`);
-      openTrainingProfilesSheet();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    const content_text = await file.text();
+    await window.KinetixStorage.api(`/api/training/profiles/${profileId}/docs`, {
+      method: 'POST', body: { filename: file.name, content_text }
+    });
+    window.KinetixApp.toast(`Đã nạp tài liệu "${file.name}" vào kho RAG!`);
+    openTrainingProfilesSheet();
   }
 
   function selectProfile(id, name) {
     selectedProfileId = selectedProfileId === id ? '' : id;
-    const btn = document.getElementById('btn-ai-profile-label');
-    if (btn) btn.textContent = selectedProfileId ? `PP: ${name.slice(0, 14)}` : 'Huấn luyện';
-    window.KinetixApp.toast(selectedProfileId ? `Đã kích hoạt hồ sơ "${name}" cho Quant AI.` : 'Đã tắt hồ sơ riêng.');
+    window.KinetixApp.toast(selectedProfileId ? `Đã chọn hồ sơ "${name}" cho Quant AI.` : 'Đã tắt hồ sơ riêng.');
     openTrainingProfilesSheet();
   }
 
   async function deleteProfile(id) {
-    try {
-      await window.KinetixStorage.api(`/api/training/profiles/${id}`, { method: 'DELETE' });
-      if (selectedProfileId === id) selectedProfileId = '';
-      openTrainingProfilesSheet();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    await window.KinetixStorage.api(`/api/training/profiles/${id}`, { method: 'DELETE' });
+    if (selectedProfileId === id) selectedProfileId = '';
+    openTrainingProfilesSheet();
   }
 
-  // --------------------------------------------------------------------------
-  // AI SENTINEL (CONTINUOUS CHART MONITOR — MUST SELECT METHOD OR TRAINING PROFILE)
-  // --------------------------------------------------------------------------
+  // AI SENTINEL (REQUIRES METHOD OR TRAINING PROFILE BEFORE ENABLING)
   async function loadSentinelRules() {
-    if (!window.KinetixStorage.getToken() || !window.KinetixStorage.getApiBase()) {
-      updateSentinelBadge();
-      return;
-    }
+    if (!window.KinetixStorage.getToken() || !window.KinetixStorage.getApiBase()) return updateSentinelBadge();
     try {
       const res = await window.KinetixStorage.api('/api/sentinel/rules');
       sentinelRules = res.rules || [];
@@ -472,19 +612,19 @@ window.KinetixAI = (function () {
     const btn = document.getElementById('btn-top-sentinel');
     const lbl = document.getElementById('sentinel-status-label');
     if (btn) btn.classList.toggle('sentinel-on', activeCount > 0);
-    if (lbl) lbl.textContent = activeCount > 0 ? `Sentinel: Bật (${activeCount})` : 'Sentinel: Tắt';
+    if (lbl) lbl.textContent = activeCount > 0 ? `Sentinel (${activeCount})` : 'Sentinel';
   }
 
   async function openSentinelModal() {
-    if (!window.KinetixStorage.getToken()) return window.KinetixApp.openAuthModal();
-    if (!window.KinetixApp.getFeature('allow_sentinel', false)) {
-      return window.KinetixApp.toast('Gói hiện tại chưa mở AI Sentinel Theo dõi liên tục.');
-    }
+    if (!window.KinetixStorage.getToken()) return window.KinetixApp.openAuthModal('welcome');
+    if (!window.KinetixApp.getFeature('allow_sentinel', false)) return window.KinetixApp.toast('Gói hiện tại chưa mở AI Sentinel.');
     let profiles = [];
     try {
-      const pr = await window.KinetixStorage.api('/api/training/profiles');
+      const [pr, sr] = await Promise.all([
+        window.KinetixStorage.api('/api/training/profiles'),
+        window.KinetixStorage.api('/api/sentinel/rules')
+      ]);
       profiles = pr.profiles || [];
-      const sr = await window.KinetixStorage.api('/api/sentinel/rules');
       sentinelRules = sr.rules || [];
     } catch (_) {}
 
@@ -493,60 +633,49 @@ window.KinetixAI = (function () {
       <div class="card">
         <div class="card-title">Bật Theo dõi mới cho ${sym}</div>
         <p style="font-size:12px;color:var(--text-secondary);margin:0 0 12px;">
-          Bắt buộc chọn <strong>Phương pháp giao dịch</strong> hoặc <strong>Hồ sơ Huấn luyện riêng</strong> (VD: Elliott hiện đại nâng cao) trước khi bật. Hệ thống chạy lọc POI 0 đồng theo nến và chỉ gọi AI xác nhận khi chạm điều kiện.
+          Bắt buộc chọn <strong>Phương pháp giao dịch</strong> hoặc <strong>Hồ sơ Huấn luyện riêng</strong> (VD: Elliott hiện đại nâng cao) trước khi bật.
         </p>
-        <div class="field">
-          <label>Nguồn phương pháp giao dịch (Bắt buộc)</label>
+        <div class="field"><label>Nguồn phương pháp (Bắt buộc)</label>
           <select id="snt-method-source" class="select" onchange="window.KinetixAI.onSentinelSourceChange(this.value)">
-            <option value="profile">Hồ sơ Huấn luyện của tôi (RAG / Phương pháp riêng)</option>
-            <option value="builtin">Phương pháp chuẩn có sẵn (SMC / ICT / Elliott / MSNR...)</option>
+            <option value="profile">Hồ sơ Huấn luyện của tôi (RAG)</option>
+            <option value="builtin">Phương pháp chuẩn có sẵn (SMC / ICT / Elliott...)</option>
           </select>
         </div>
-        <div id="snt-profile-wrap" class="field">
-          <label>Chọn Hồ sơ Huấn luyện của bạn</label>
+        <div id="snt-profile-wrap" class="field"><label>Chọn Hồ sơ Huấn luyện</label>
           <select id="snt-profile-id" class="select">
-            <option value="">-- Chọn hồ sơ (hoặc bấm Huấn luyện để tạo mới) --</option>
+            <option value="">-- Chọn hồ sơ --</option>
             ${profiles.map(p => `<option value="${p.id}">${window.KinetixStorage.escapeHtml(p.name)} (${p.category})</option>`).join('')}
           </select>
         </div>
-        <div id="snt-builtin-wrap" class="field hidden">
-          <label>Chọn Phương pháp có sẵn</label>
-          <select id="snt-builtin-name" class="select">
-            ${BUILTIN_METHODS.map(m => `<option value="${m}">${m}</option>`).join('')}
-          </select>
+        <div id="snt-builtin-wrap" class="field hidden"><label>Chọn Phương pháp có sẵn</label>
+          <select id="snt-builtin-name" class="select">${BUILTIN_METHODS.map(m => `<option value="${m}">${m}</option>`).join('')}</select>
         </div>
         <div class="grid-2">
-          <div class="field"><label>Điều kiện kích hoạt 0 đồng (POI)</label>
+          <div class="field"><label>Kích hoạt POI 0 đồng</label>
             <select id="snt-poi-trigger" class="select">
-              <option value="candle_close">Khi đóng nến khung hiện tại</option>
-              <option value="price_above">Giá vượt lên trên mốc...</option>
-              <option value="price_below">Giá giảm xuống dưới mốc...</option>
+              <option value="candle_close">Khi đóng nến</option>
+              <option value="price_above">Giá vượt trên mốc...</option>
+              <option value="price_below">Giá giảm dưới mốc...</option>
             </select>
           </div>
-          <div class="field"><label>Mốc giá POI (nếu chọn vượt/giảm)</label><input id="snt-poi-price" type="number" step="0.01" class="input" placeholder="VD: 2685.50"></div>
+          <div class="field"><label>Mốc giá POI</label><input id="snt-poi-price" type="number" step="0.01" class="input" placeholder="VD: 3650.00"></div>
         </div>
-        <div class="switch-row">
-          <span>Bắn nhận định + kế hoạch về Telegram cá nhân</span>
-          <input id="snt-tg" type="checkbox" checked>
-        </div>
+        <div class="switch-row"><span>Bắn nhận định về Telegram cá nhân</span><input id="snt-tg" type="checkbox" class="ios-switch" checked></div>
         <div style="display:flex;gap:8px;margin-top:12px;">
-          <button class="btn btn-primary" style="flex:1;" onclick="window.KinetixAI.activateSentinelRule()">Bật Theo dõi Liên tục</button>
-          <button class="btn" onclick="window.KinetixAI.openTrainingProfilesSheet()">+ Tạo Hồ sơ mới</button>
+          <button class="btn btn-primary" style="flex:1;" onclick="window.KinetixAI.activateSentinelRule()">Bật Theo dõi</button>
+          <button class="btn" onclick="window.KinetixAI.openTrainingProfilesSheet()">+ Tạo Hồ sơ</button>
         </div>
       </div>
-
-      <div style="font-size:13px;font-weight:600;margin:12px 0 8px;">Danh sách Bộ theo dõi đang chạy (${sentinelRules.length})</div>
       ${sentinelRules.map(r => `
         <div class="card">
           <div class="card-title">
             <span>${r.symbol} · ${window.KinetixStorage.escapeHtml(r.method_name || 'Hồ sơ riêng')}</span>
             <div style="display:flex;gap:6px;">
-              <button class="btn btn-sm btn-primary" onclick="window.KinetixAI.runSentinelNow('${r.id}')">Quét AI ngay</button>
-              <button class="btn btn-sm btn-bear" onclick="window.KinetixAI.deleteSentinelRule('${r.id}')">Tắt & Xóa</button>
+              <button class="btn btn-sm btn-primary" onclick="window.KinetixAI.runSentinelNow('${r.id}')">Quét ngay</button>
+              <button class="btn btn-sm btn-bear" onclick="window.KinetixAI.deleteSentinelRule('${r.id}')">Tắt</button>
             </div>
           </div>
-          <div style="font-size:12px;color:var(--text-secondary);">Điều kiện: ${window.KinetixStorage.escapeHtml(r.poi_conditions?.trigger || 'candle_close')} ${r.poi_conditions?.price ? '@ ' + r.poi_conditions.price : ''}</div>
-          ${r.last_analysis?.summary ? `<div style="margin-top:8px;font-size:12px;padding:8px;background:var(--bg-surface-2);border-radius:6px;white-space:pre-wrap;">${window.KinetixStorage.escapeHtml(r.last_analysis.summary).slice(0, 320)}</div>` : ''}
+          ${r.last_analysis?.summary ? `<div style="font-size:12px;color:var(--text-secondary);white-space:pre-wrap;">${window.KinetixStorage.escapeHtml(r.last_analysis.summary).slice(0, 280)}</div>` : ''}
         </div>
       `).join('')}
     `, true);
@@ -562,97 +691,60 @@ window.KinetixAI = (function () {
     const profileSel = document.getElementById('snt-profile-id');
     const builtinSel = document.getElementById('snt-builtin-name');
     const profile_id = src === 'profile' ? profileSel?.value : null;
-    const method_name = src === 'profile'
-      ? (profileSel?.options[profileSel.selectedIndex]?.text || '')
-      : (builtinSel?.value || '');
+    const method_name = src === 'profile' ? (profileSel?.options[profileSel.selectedIndex]?.text || '') : (builtinSel?.value || '');
+    if (src === 'profile' && !profile_id) return window.KinetixApp.toast('Vui lòng chọn Hồ sơ Huấn luyện trước khi bật!');
 
-    if (src === 'profile' && !profile_id) {
-      return window.KinetixApp.toast('Vui lòng chọn 1 Hồ sơ Huấn luyện (hoặc chuyển sang Phương pháp có sẵn) trước khi bật!');
-    }
-    const trigger = document.getElementById('snt-poi-trigger')?.value || 'candle_close';
-    const priceVal = parseFloat(document.getElementById('snt-poi-price')?.value || '0') || null;
-    const notify_telegram = Boolean(document.getElementById('snt-tg')?.checked);
-
-    try {
-      await window.KinetixStorage.api('/api/sentinel/rules', {
-        method: 'POST',
-        body: {
-          symbol: window.KinetixChart.getSymbol(),
-          timeframes: [window.KinetixChart.getTf(), '15m', '1h'],
-          method_type: src,
-          method_name,
-          profile_id,
-          poi_conditions: { trigger, price: priceVal },
-          model_id: selectedModelId || null,
-          notify_telegram,
-          is_active: true
-        }
-      });
-      await loadSentinelRules();
-      window.KinetixApp.toast(`Đã bật AI Sentinel theo "${method_name}"!`);
-      openSentinelModal();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    await window.KinetixStorage.api('/api/sentinel/rules', {
+      method: 'POST',
+      body: {
+        symbol: window.KinetixChart.getSymbol(),
+        timeframes: [window.KinetixChart.getTf(), '15m', '1h'],
+        method_type: src, method_name, profile_id,
+        poi_conditions: { trigger: document.getElementById('snt-poi-trigger')?.value || 'candle_close', price: parseFloat(document.getElementById('snt-poi-price')?.value || '0') || null },
+        model_id: selectedModelId || null,
+        notify_telegram: Boolean(document.getElementById('snt-tg')?.checked),
+        is_active: true
+      }
+    });
+    await loadSentinelRules();
+    window.KinetixApp.toast(`Đã bật AI Sentinel theo "${method_name}"!`);
+    openSentinelModal();
   }
 
   async function deleteSentinelRule(id) {
-    try {
-      await window.KinetixStorage.api(`/api/sentinel/rules/${id}`, { method: 'DELETE' });
-      await loadSentinelRules();
-      openSentinelModal();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    await window.KinetixStorage.api(`/api/sentinel/rules/${id}`, { method: 'DELETE' });
+    await loadSentinelRules();
+    openSentinelModal();
   }
 
   async function runSentinelNow(ruleId) {
     const rule = sentinelRules.find(r => r.id === ruleId);
     if (!rule) return;
-    window.KinetixApp.toast(`AI Sentinel đang quét ${rule.symbol} theo ${rule.method_name}...`);
+    window.KinetixApp.toast(`AI Sentinel đang quét ${rule.symbol}...`);
     try {
       const res = await window.KinetixStorage.api('/api/ai/chat', {
         method: 'POST',
         body: {
-          mode: 'sentinel_eval',
-          sentinel_rule_id: rule.id,
-          profile_id: rule.profile_id,
-          method_name: rule.method_name,
-          notify_telegram: Boolean(rule.notify_telegram),
-          include_news: true,
-          symbol: rule.symbol,
-          timeframe: window.KinetixChart.getTf(),
-          chart_context: window.KinetixChart.getChartContextForAI(),
-          message: `Đánh giá ngay điều kiện vào lệnh hiện tại trên ${rule.symbol} theo đúng phương pháp "${rule.method_name}". Nếu có setup rõ ràng, vẽ vùng POI/Entry/SL/TP lên chart.`
+          mode: 'sentinel_eval', sentinel_rule_id: rule.id, profile_id: rule.profile_id, method_name: rule.method_name,
+          notify_telegram: Boolean(rule.notify_telegram), include_news: true, symbol: rule.symbol,
+          timeframe: window.KinetixChart.getTf(), chart_context: window.KinetixChart.getChartContextForAI(),
+          message: `Đánh giá ngay điều kiện vào lệnh trên ${rule.symbol} theo đúng phương pháp "${rule.method_name}".`
         }
       });
-      if (Array.isArray(res.draw_commands) && res.draw_commands.length) {
-        window.KinetixChart.applyAiDrawCommands(res.draw_commands);
-      }
-      window.KinetixApp.toast('AI Sentinel đã hoàn tất phân tích & cập nhật lên Chart.');
+      if (Array.isArray(res.draw_commands) && res.draw_commands.length) window.KinetixChart.applyAiDrawCommands(res.draw_commands);
+      window.KinetixApp.toast('AI Sentinel đã hoàn tất phân tích!');
       await loadSentinelRules();
-      if (document.getElementById('bottom-sheet')?.classList.contains('open')) openSentinelModal();
-    } catch (err) {
-      window.KinetixApp.toast(err.message);
-    }
+    } catch (err) { window.KinetixApp.toast(err.message); }
   }
 
-  // Dual-trigger local POI / candle close hook (0-cost until condition met)
   function onLiveBar(symbol, tf, bar) {
-    if (!sentinelRules.length) return;
     const matching = sentinelRules.filter(r => r.is_active && r.symbol === symbol);
-    if (!matching.length) return;
     for (const rule of matching) {
       const cond = rule.poi_conditions || {};
-      let triggered = false;
-      if (cond.trigger === 'candle_close' && bar.isFinal && bar.time !== lastEvalBarTime) {
-        triggered = true;
-      } else if (cond.trigger === 'price_above' && cond.price && bar.close >= cond.price && bar.time !== lastEvalBarTime) {
-        triggered = true;
-      } else if (cond.trigger === 'price_below' && cond.price && bar.close <= cond.price && bar.time !== lastEvalBarTime) {
-        triggered = true;
-      }
-      if (triggered) {
+      const triggered = (cond.trigger === 'candle_close' && bar.isFinal)
+        || (cond.trigger === 'price_above' && cond.price && bar.close >= cond.price)
+        || (cond.trigger === 'price_below' && cond.price && bar.close <= cond.price);
+      if (triggered && bar.time !== lastEvalBarTime) {
         lastEvalBarTime = bar.time;
         runSentinelNow(rule.id);
       }
@@ -661,18 +753,24 @@ window.KinetixAI = (function () {
 
   return {
     init,
+    refreshHeroGreeting,
+    acceptRotatingHint,
+    openLeftDrawer,
+    closeLeftDrawer,
+    filterDrawerHistory: (q) => renderDrawerHistory(q),
+    openAttachSheet,
+    attachChartSnapshot,
+    openQuickActionsSheet,
+    runQuickAction,
+    openAiSettingsSheet,
+    setAiOption,
     sendMessage,
     applyQuickPrompt,
-    toggleFast,
-    toggleBacktestLoop,
-    toggleWebSearch,
     toggleVoice,
     newConversation,
-    openConversationsSheet,
     loadConversation,
     deleteConversation,
     openModelPickerSheet,
-    filterModels,
     selectModel,
     openTrainingProfilesSheet,
     saveTrainingProfile,
