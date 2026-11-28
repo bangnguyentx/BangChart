@@ -162,7 +162,11 @@ window.KinetixChart = (function () {
     init();
     currentSymbol = String(symbol || currentSymbol).toUpperCase();
     currentTf = String(tf || currentTf);
-    document.getElementById('ohlc-sym').textContent = `${currentSymbol} · ${currentTf}`;
+    const symEl = document.getElementById('ohlc-sym');
+    if (symEl) symEl.textContent = `${currentSymbol} · ${currentTf}`;
+    const headLogo = document.getElementById('chart-head-logo');
+    if (headLogo && window.KinetixUI) headLogo.innerHTML = window.KinetixUI.getAssetLogoHtml(currentSymbol, 24);
+    applyChartPreferences();
     document.getElementById('chart-sym-btn-label').textContent = currentSymbol;
     document.getElementById('chart-tf-btn-label').textContent = currentTf;
 
@@ -459,8 +463,19 @@ window.KinetixChart = (function () {
     }
   }
 
+  function applyChartPreferences() {
+    if (!chart) return;
+    const useLog = localStorage.getItem('kinetix_pref_log_scale') === '1';
+    const isCharcoal = localStorage.getItem('kinetix_pref_theme') === 'charcoal';
+    chart.applyOptions({
+      layout: { background: { type: 'solid', color: isCharcoal ? '#0E1117' : '#000000' } },
+      rightPriceScale: { mode: useLog ? 1 : 0, borderColor: 'rgba(255,255,255,0.08)' }
+    });
+  }
+
   return {
     init,
+    applyChartPreferences,
     loadSymbol,
     setChartType,
     renderMainData,
