@@ -9,7 +9,7 @@ database_name = "kinetix_terminal_db"
 database_id = "2a20d225-4552-491e-86af-cf4179319ff9"
 
 [vars]
-FRONTEND_URL = "https://your-project.pages.dev"
+FRONTEND_URL = "https://bangchart.pages.dev/"
 SUPER_ADMIN_EMAIL = "ngbangw18@gmail.com"
 APP_NAME = "Kinetix Terminal"
 
