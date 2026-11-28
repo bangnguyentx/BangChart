@@ -92,7 +92,7 @@ jobs:
 
       - name: Verify www JS assets sync
         run: |
-          for f in www/index.html www/app.css www/sw.js www/manifest.json www/js/app.js www/js/storage.js www/js/datafeed.js www/js/chart-engine.js www/js/drawings.js www/js/replay.js www/js/indicator-worker.js www/js/gauges.js www/js/ai-copilot.js www/js/admin-panel.js; do
+          for f in www/index.html www/app.css www/sw.js www/manifest.json www/js/app.js www/js/storage.js www/js/ui-kit.js www/js/datafeed.js www/js/chart-engine.js www/js/drawings.js www/js/replay.js www/js/indicator-worker.js www/js/gauges.js www/js/ai-copilot.js www/js/admin-panel.js; do
             if [ ! -f "$f" ]; then
               echo "ERROR: Missing required frontend file: $f"
               exit 1
