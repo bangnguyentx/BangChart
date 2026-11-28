@@ -10,8 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./logo.png">
   <link rel="stylesheet" href="./app.css">
-  <!-- Runtime Config (Auto-updated on APK build; pre-wired to your Worker URL) -->
-  <script id="kinetix-runtime-config">window.__KINETIX_CONFIG__ = { API_URL: "https://bangchart.nlbo010708.workers.dev", VERSION_NAME: "3.0.0", VERSION_CODE: 300, PLATFORM: "web", DEEP_LINK_SCHEME: "kinetix" };</script>
+  <script id="kinetix-runtime-config">window.__KINETIX_CONFIG__ = { API_URL: "https://bangchart.nlbo010708.workers.dev", VERSION_NAME: "4.0.0", VERSION_CODE: 400, PLATFORM: "web", DEEP_LINK_SCHEME: "kinetix" };</script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -30,18 +29,18 @@
     <button class="btn-ghost btn-sm" onclick="window.KinetixApp.dismissAnnouncement()">Đóng</button>
   </div>
 
-  <!-- Top Navigation Bar (Responsive, Zero Clipping on Mobile/iPad/Desktop) -->
+  <!-- Clean Adaptive Top Bar (Zero truncation on small mobile screens) -->
   <header id="top-bar">
     <div class="topbar-left">
       <div class="brand-mark">
         <img id="app-logo-img" src="./logo.png" alt="Kinetix">
-        <span id="app-brand-name">Kinetix Terminal</span>
+        <span id="app-brand-name">Kinetix</span>
       </div>
     </div>
     <div class="topbar-right">
-      <button id="btn-top-sentinel" class="chip-btn" onclick="window.KinetixAI.openSentinelModal()" title="AI Theo dõi Chart liên tục">
+      <button id="btn-top-sentinel" class="chip-btn" onclick="window.KinetixAI.openSentinelModal()" title="AI Sentinel theo dõi liên tục">
         <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 12l4-4"/><circle cx="12" cy="12" r="2"/></svg>
-        <span class="sentinel-label-text" id="sentinel-status-label">Sentinel: Tắt</span>
+        <span class="sentinel-label-text" id="sentinel-status-label">Sentinel</span>
       </button>
       <button id="btn-open-admin" class="btn btn-sm btn-primary hidden" onclick="window.KinetixAdmin.open()">Admin</button>
       <button id="btn-open-auth" class="user-avatar-chip" onclick="window.KinetixApp.onTopUserButtonClick()">
@@ -51,7 +50,6 @@
     </div>
   </header>
 
-  <!-- Adaptive Multi-Device Workspace Frame -->
   <div class="workspace-frame">
     <!-- Left Navigation Rail (iPad & Desktop >= 768px) -->
     <aside id="side-rail" aria-label="Điều hướng chính">
@@ -77,54 +75,81 @@
       </button>
     </aside>
 
-    <!-- Main Views Container -->
+    <!-- Main Views -->
     <main id="main-views">
-      <!-- TAB 1: WATCHLIST -->
+      <!-- TAB 1: WATCHLIST (Exact TradingView 54367.jpg style) -->
       <section id="view-watchlist" class="view-pane active">
         <div class="watchlist-wrap">
-          <div class="watchlist-toolbar">
-            <div class="search-input-wrap">
-              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
-              <input id="wl-search-input" type="text" placeholder="Tìm mã (Vàng XAUUSD, BTC, EURUSD, NQ1!...)" autocomplete="off">
-            </div>
-            <button class="icon-btn" onclick="window.KinetixApp.openAddSymbolSheet()" title="Thêm mã mới">
-              <svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          <div class="tv-wl-header-bar">
+            <button class="icon-btn btn-ghost" onclick="window.KinetixApp.refreshWatchlistQuotes(true)" title="Làm mới báo giá">
+              <svg class="svg-icon" viewBox="0 0 24 24"><line x1="4" x2="20" y1="12" y2="12"/><line x1="4" x2="20" y1="6" y2="6"/><line x1="4" x2="20" y1="18" y2="18"/></svg>
             </button>
-            <button class="icon-btn" onclick="window.KinetixApp.refreshWatchlistQuotes(true)" title="Làm mới báo giá">
-              <svg class="svg-icon" viewBox="0 0 24 24"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>
+            <button class="tv-wl-tab-pill active" onclick="window.KinetixApp.toggleWatchlistSearch()">Danh sách theo dõi</button>
+            <button class="tv-wl-tab-pill" onclick="window.KinetixApp.openAddSymbolSheet()">+ Thêm vào danh sách</button>
+            <button class="icon-btn btn-ghost" style="margin-left:auto;" onclick="window.KinetixApp.toggleWatchlistSearch()" title="Tìm kiếm mã">
+              <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
             </button>
           </div>
+          <div id="wl-search-drawer" class="watchlist-toolbar hidden" style="padding-top:2px;">
+            <div class="search-input-wrap">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+              <input id="wl-search-input" type="text" placeholder="Lọc nhanh mã trong danh sách..." autocomplete="off">
+            </div>
+          </div>
+
+          <!-- Dynamic Cyber Monday / Event Promo Banner inside Watchlist (54367.jpg) -->
+          <div id="wl-cyber-banner-slot"></div>
+
           <div id="watchlist-groups-container"></div>
+
+          <div class="tv-add-symbol-footer">
+            <button class="tv-add-symbol-pill" onclick="window.KinetixApp.openAddSymbolSheet()">+ Thêm Mã giao dịch</button>
+          </div>
         </div>
       </section>
 
-      <!-- TAB 2: FULL CHART -->
+      <!-- TAB 2: FULL CHART (Exact video_1.mp4 TradingView Mobile layout) -->
       <section id="view-chart" class="view-pane">
-        <div class="chart-header-strip">
-          <div class="chart-sym-head">
-            <span id="chart-head-logo"></span>
-            <strong id="ohlc-sym" style="font-size:13.5px;white-space:nowrap;">XAUUSD · 15m</strong>
+        <!-- Top TradingView Title + Price + Status Strip -->
+        <div class="tv-chart-top-hud">
+          <div class="tv-chart-title-row">
+            <div class="tv-chart-title-left" onclick="window.KinetixApp.openMarketStatusSheet()">
+              <span id="chart-head-logo"></span>
+              <strong id="ohlc-sym" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Vàng / Đô la Mỹ</strong>
+              <span class="tv-wl-status-dash" title="Trạng thái phiên"></span>
+            </div>
+            <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+              <button class="icon-btn btn-ghost" style="width:30px;height:30px;" onclick="window.KinetixApp.openSymbolDetailsSheet()" title="Thông tin mã giao dịch">
+                <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="16" y2="12"/><line x1="12" x2="12.01" y1="8" y2="8"/></svg>
+              </button>
+              <button class="icon-btn btn-ghost" style="width:30px;height:30px;" onclick="window.KinetixApp.openChartSettingsModal()" title="Cài đặt biểu đồ">
+                <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+              </button>
+            </div>
           </div>
-          <div style="display:flex;align-items:center;gap:5px;flex-shrink:0;">
-            <button id="btn-trade-paper-toggle" class="chip-btn" onclick="window.KinetixReplay.togglePaperDock()">Paper</button>
-            <button id="btn-replay-toggle" class="chip-btn" onclick="window.KinetixReplay.toggleReplayDock()">Replay</button>
-            <button id="btn-magnet-toggle" class="icon-btn" style="width:30px;height:30px;color:var(--accent);" onclick="window.KinetixDrawings.toggleMagnet()" title="Nam châm OHLC">
-              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/></svg>
-            </button>
-          </div>
+          <div id="ohlc-vals" class="tv-chart-price-line">3,652.325 · O -- H -- L -- C --</div>
         </div>
 
         <div class="chart-stage-wrap" id="chart-stage-wrap">
           <div id="chart-container"></div>
           <canvas id="drawing-canvas"></canvas>
 
-          <!-- Clean Floating OHLC + Indicators HUD -->
+          <!-- Collapsible Indicator Pill (video_1.mp4 "⌄ 5") -->
           <div class="chart-hud-topleft">
-            <div id="ohlc-vals" class="chart-ohlc-overlay mono">O -- H -- L -- C --</div>
-            <div id="ind-legend-stack" class="ind-legend-stack"></div>
+            <button id="btn-ind-collapse" class="tv-ind-collapse-btn" onclick="window.KinetixChart.toggleLegendCollapse()">
+              <span id="ind-collapse-caret">▾</span>
+              <span id="ind-collapse-count">3</span>
+            </button>
+            <div id="ind-legend-stack" class="ind-legend-stack hidden"></div>
           </div>
 
           <div id="candle-countdown" class="countdown-badge mono">--:--</div>
+
+          <!-- Quick Auto / Log Scale Buttons (video_1.mp4 04:00) -->
+          <div class="chart-scale-btns">
+            <button id="btn-scale-auto" class="scale-mini-btn active" onclick="window.KinetixChart.toggleAutoScale()" title="Thang tự động (A)">A</button>
+            <button id="btn-scale-log" class="scale-mini-btn" onclick="window.KinetixChart.toggleLogScale()" title="Thang Logarit (L)">L</button>
+          </div>
 
           <!-- Floating Draggable Favorites Pill -->
           <div id="fav-draw-pill">
@@ -138,33 +163,47 @@
           </div>
         </div>
 
-        <!-- Bar Replay Dock -->
+        <!-- Bar Replay Dock (video_1.mp4 02:40) -->
         <div id="replay-dock">
           <div style="display:flex;align-items:center;gap:6px;">
-            <button class="btn btn-sm" onclick="window.KinetixReplay.cutAtStart()">Cắt nến</button>
-            <button id="btn-replay-play" class="btn btn-sm btn-primary" onclick="window.KinetixReplay.togglePlay()">Phát</button>
-            <button class="btn btn-sm" onclick="window.KinetixReplay.stepForward()">+1 Nến</button>
+            <button class="btn btn-sm" onclick="window.KinetixReplay.cutAtStart()">✂ Cắt nến</button>
+            <button id="btn-replay-play" class="btn btn-sm btn-primary" onclick="window.KinetixReplay.togglePlay()">▶ Phát</button>
+            <button class="btn btn-sm" onclick="window.KinetixReplay.stepForward()">⏭ +1</button>
             <select id="replay-speed" class="select" style="width:auto;padding:4px 8px;font-size:12px;" onchange="window.KinetixReplay.setSpeed(this.value)">
               <option value="900">1x</option><option value="450">2x</option><option value="200">5x</option>
             </select>
+            <button class="btn btn-sm btn-bear" onclick="window.KinetixReplay.confirmExitReplay()">✕</button>
           </div>
           <div class="mono" style="font-size:12px;color:var(--text-secondary);" id="replay-progress-label">Replay tắt</div>
         </div>
 
-        <!-- Paper Trading Dock -->
+        <!-- Paper Trading / Broker Order Dock (video_1.mp4 02:40 Bán / 1 / Mua / Làm phẳng) -->
         <div id="paper-dock">
           <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-sm btn-bull" onclick="window.KinetixReplay.placePaperOrder('LONG')">MUA</button>
-            <button class="btn btn-sm btn-bear" onclick="window.KinetixReplay.placePaperOrder('SHORT')">BÁN</button>
-            <span class="mono" style="font-size:12px;">Risk%: <input id="paper-risk-pct" type="number" value="1" min="0.1" max="10" step="0.1" style="width:46px;background:var(--bg-surface-2);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;padding:2px 4px;"></span>
-            <span class="mono" style="font-size:12px;">SL pts: <input id="paper-sl-pts" type="number" value="5" min="0.5" step="0.5" style="width:52px;background:var(--bg-surface-2);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:4px;padding:2px 4px;"></span>
-            <button class="btn btn-sm" onclick="window.KinetixReplay.closeAllPaper()">Đóng lệnh</button>
+            <button class="btn btn-sm btn-bear" onclick="window.KinetixReplay.placePaperOrder('SHORT')">Bán</button>
+            <input id="paper-risk-pct" type="number" value="1" min="0.1" max="10" step="0.1" title="Risk %" style="width:44px;height:30px;text-align:center;background:var(--bg-surface-2);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:6px;font-size:12px;">
+            <button class="btn btn-sm btn-bull" onclick="window.KinetixReplay.placePaperOrder('LONG')">Mua</button>
+            <button class="btn btn-sm" onclick="window.KinetixReplay.closeAllPaper()">Làm phẳng</button>
+            <input id="paper-sl-pts" type="number" value="5" min="0.5" step="0.5" title="SL points" style="width:46px;height:30px;text-align:center;background:var(--bg-surface-2);color:var(--text-primary);border:1px solid var(--border-subtle);border-radius:6px;font-size:12px;">
             <button class="btn btn-sm" onclick="window.KinetixReplay.snapshotToJournal()">Lưu Nhật ký</button>
           </div>
-          <div id="paper-pnl-display" class="mono" style="font-size:12px;font-weight:600;">Vốn ảo: $10,000.00 | PnL: $0.00</div>
+          <div id="paper-pnl-display" class="mono" style="font-size:12px;font-weight:600;">$10,000.00 | PnL: $0.00</div>
         </div>
 
-        <!-- Bottom Chart Control Bar -->
+        <!-- Subtle Quick AI Bar on Chart (video_2.mp4 00:27) -->
+        <div class="chart-quick-ai-bar" onclick="window.KinetixApp.switchTab('ai')">
+          <div style="display:flex;align-items:center;gap:8px;color:var(--text-secondary);font-size:12.5px;">
+            <span style="color:var(--promo-cyan);">✦</span>
+            <span>Hỏi Quant về biểu đồ này...</span>
+          </div>
+          <div style="display:flex;align-items:center;gap:8px;" onclick="event.stopPropagation()">
+            <button class="icon-btn btn-ghost" style="width:28px;height:28px;" onclick="window.KinetixApp.openAlertsSheet()" title="Cảnh báo">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            </button>
+          </div>
+        </div>
+
+        <!-- TradingView Exact Bottom Chart Control Bar (video_1.mp4 00:00, 03:58) -->
         <div class="chart-bottom-bar">
           <div style="display:flex;align-items:center;gap:6px;">
             <button id="btn-wheel-symbol" class="wheel-trigger" onclick="window.KinetixApp.openSymbolWheel()">
@@ -178,72 +217,76 @@
             <button class="icon-btn" onclick="window.KinetixDrawings.openDrawer()" title="Bản vẽ (9 nhóm)">
               <svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
             </button>
-            <button class="icon-btn" onclick="window.KinetixApp.openIndicatorsSheet()" title="Chỉ báo & Pine Script">
-              <svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
-            </button>
-            <button class="icon-btn" onclick="window.KinetixApp.openAlertsSheet()" title="Cảnh báo">
-              <svg class="svg-icon" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+            <button class="icon-btn" onclick="window.KinetixApp.openBrokerSheet()" title="Nhà môi giới / Paper Trading">
+              <svg class="svg-icon" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
             </button>
             <button class="icon-btn" onclick="window.KinetixApp.openAnalysisHubSheet()" title="Trung tâm phân tích">
               <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></svg>
             </button>
+            <button class="icon-btn" onclick="window.KinetixApp.toggleChartFullscreen()" title="Toàn màn hình biểu đồ">
+              <svg class="svg-icon" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
+            </button>
           </div>
         </div>
       </section>
 
-      <!-- TAB 3: QUANT AI COPILOT -->
+      <!-- TAB 3: QUANT AI COPILOT (Exact video_2.mp4 Vela Quant Minimalist Layout) -->
       <section id="view-ai" class="view-pane">
-        <div class="ai-header-bar">
-          <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-            <button class="btn btn-sm" onclick="window.KinetixAI.openConversationsSheet()">Thư mục</button>
-            <button class="btn btn-sm" onclick="window.KinetixAI.openModelPickerSheet()" id="btn-ai-model-label">Model: Tự động</button>
-            <button class="btn btn-sm" onclick="window.KinetixAI.openTrainingProfilesSheet()" id="btn-ai-profile-label">Huấn luyện</button>
-          </div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <button class="btn btn-sm btn-primary" onclick="window.KinetixAI.openSentinelModal()">Theo dõi Live</button>
-            <button class="btn btn-sm" onclick="window.KinetixAI.newConversation()">+ Mới</button>
-          </div>
+        <div class="vq-topbar">
+          <button class="icon-btn btn-ghost" onclick="window.KinetixAI.openLeftDrawer()" title="Lịch sử & Huấn luyện">
+            <svg class="svg-icon" viewBox="0 0 24 24"><line x1="4" x2="20" y1="7" y2="7"/><line x1="4" x2="14" y1="12" y2="12"/><line x1="4" x2="20" y1="17" y2="17"/></svg>
+          </button>
+          <button class="vq-sym-pill" onclick="window.KinetixApp.openSymbolWheel()">
+            <span id="vq-ctx-logo"></span>
+            <span id="vq-ctx-sym">XAUUSD · 15m</span>
+          </button>
+          <button class="icon-btn btn-ghost" onclick="window.KinetixAI.openAiSettingsSheet()" title="Tùy chọn Quant AI & Sentinel">
+            <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="5" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="12" cy="19" r="1.2"/></svg>
+          </button>
         </div>
 
-        <div class="ai-controls-strip">
-          <select id="ai-knowledge-mode" class="select" style="width:auto;padding:5px 8px;font-size:12px;">
-            <option value="user_docs_plus_ai">File user + Kiến thức AI</option>
-            <option value="ai_only">Chỉ kiến thức AI</option>
-            <option value="interactive_coach">Gia sư chỉ tay vẽ chart</option>
-          </select>
-          <select id="ai-reasoning-effort" class="select" style="width:auto;padding:5px 8px;font-size:12px;">
-            <option value="medium">Suy luận: Trung bình</option>
-            <option value="low">Suy luận: Thấp</option>
-            <option value="high">Suy luận: Cao</option>
-          </select>
-          <button id="btn-ai-fast" class="chip-btn" onclick="window.KinetixAI.toggleFast()">Fast</button>
-          <button id="btn-ai-backtest-loop" class="chip-btn" onclick="window.KinetixAI.toggleBacktestLoop()">Backtest loop</button>
-          <button id="btn-ai-web-search" class="chip-btn active" onclick="window.KinetixAI.toggleWebSearch()">Tin & Search</button>
-        </div>
+        <!-- Centered Vela Quant Welcome State (Hidden automatically when chat starts) -->
+        <div id="vq-hero-stage" class="vq-hero-stage">
+          <img src="./logo.png" alt="Quant" style="width:36px;height:36px;border-radius:10px;border:1px solid var(--border-subtle);">
+          <h2 id="vq-hero-greeting" class="vq-hero-greeting">Hôm nay mình làm gì, bạn?</h2>
 
-        <div id="ai-messages-list" class="ai-messages-list"></div>
-
-        <div class="ai-composer">
-          <div class="ai-composer-inner">
-            <div class="ai-quick-chips">
-              <button class="chip-btn" onclick="window.KinetixAI.applyQuickPrompt('my_chart')">My chart</button>
-              <button class="chip-btn" onclick="window.KinetixAI.applyQuickPrompt('indicator_gen')">Viết Indicator lên Chart</button>
-              <button class="chip-btn" onclick="window.KinetixAI.applyQuickPrompt('strategy')">Chiến lược & RR</button>
-              <button class="chip-btn" onclick="window.KinetixAI.applyQuickPrompt('nfp')">Phân tích NFP / Tin mạnh</button>
-              <button class="chip-btn" onclick="window.KinetixAI.applyQuickPrompt('fix_code')">Sửa code Pine/JS</button>
+          <div class="vq-composer-card" id="vq-hero-composer-host">
+            <div class="vq-composer-top">
+              <textarea id="ai-chat-input" rows="2" placeholder="Chuyển sang thang logarit"></textarea>
+              <button class="vq-tab-chip" onclick="window.KinetixAI.acceptRotatingHint()" title="Điền nhanh gợi ý">Tab</button>
             </div>
-            <div class="ai-input-row">
-              <button id="btn-ai-voice" class="icon-btn" onclick="window.KinetixAI.toggleVoice()" title="Nhập giọng nói">
-                <svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
-              </button>
-              <textarea id="ai-chat-input" rows="1" placeholder="Hỏi Quant AI về chart hiện tại, tạo chỉ báo, hoặc gõ / để mở lệnh nhanh..."></textarea>
-              <button id="btn-ai-send" class="btn btn-primary" onclick="window.KinetixAI.sendMessage()">Gửi</button>
+            <div class="vq-composer-actions">
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button class="icon-btn" style="width:30px;height:30px;border-radius:50%;" onclick="window.KinetixAI.openAttachSheet()" title="Thêm vào tin nhắn">
+                  <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+                </button>
+                <button class="vq-model-pill" onclick="window.KinetixAI.openModelPickerSheet()" id="btn-ai-model-label">Tự động ⌄</button>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <button id="btn-ai-voice" class="icon-btn btn-ghost" style="width:32px;height:32px;" onclick="window.KinetixAI.toggleVoice()" title="Giọng nói">
+                  <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg>
+                </button>
+                <button id="btn-ai-send" class="vq-send-circle" onclick="window.KinetixAI.sendMessage()" title="Gửi">
+                  <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="m12 19V5"/><path d="m5 12 7-7 7 7"/></svg>
+                </button>
+              </div>
             </div>
           </div>
+
+          <button class="vq-try-pill" onclick="window.KinetixAI.openQuickActionsSheet()">
+            <span>✦ Thử <strong id="vq-try-rotator">Biểu đồ của tôi</strong></span>
+            <span>⌄</span>
+          </button>
+
+          <div id="vq-recent-card-slot" style="width:100%;"></div>
         </div>
+
+        <!-- Active Chat Stream (Shown once user sends a message or opens history) -->
+        <div id="ai-messages-list" class="ai-messages-list hidden"></div>
+        <div id="vq-bottom-composer-dock" class="ai-composer hidden"></div>
       </section>
 
-      <!-- TAB 4: DISCOVER (IN-APP NEWS, NFP/MACRO, PINE HUB, JOURNAL) -->
+      <!-- TAB 4: DISCOVER -->
       <section id="view-discover" class="view-pane">
         <div class="section-pad">
           <div class="sub-tabs" id="discover-subtabs">
@@ -259,13 +302,13 @@
         </div>
       </section>
 
-      <!-- TAB 5: MENU / PROFILE / PROMO / SETTINGS (TradingView Mobile Style) -->
+      <!-- TAB 5: MENU / PROFILE -->
       <section id="view-account" class="view-pane">
         <div class="section-pad" style="max-width:680px;" id="account-view-content"></div>
       </section>
     </main>
 
-    <!-- Desktop Right Docked Watchlist Panel (>= 1200px when viewing Chart) -->
+    <!-- Desktop Docked Watchlist (>= 1200px) -->
     <aside id="desktop-watchlist-dock">
       <div style="padding:10px 14px;border-bottom:1px solid var(--border-subtle);display:flex;align-items:center;justify-content:space-between;">
         <strong style="font-size:13px;">Danh sách theo dõi</strong>
@@ -277,7 +320,7 @@
     </aside>
   </div>
 
-  <!-- Mobile 5-Tab Bottom Navigation (< 768px) -->
+  <!-- Mobile 5-Tab Bottom Nav -->
   <nav id="bottom-nav">
     <button class="nav-item active" data-tab="watchlist" onclick="window.KinetixApp.switchTab('watchlist')">
       <svg class="svg-icon" viewBox="0 0 24 24"><line x1="8" x2="21" y1="6" y2="6"/><line x1="8" x2="21" y1="12" y2="12"/><line x1="8" x2="21" y1="18" y2="18"/><line x1="3" x2="3.01" y1="6" y2="6"/><line x1="3" x2="3.01" y1="12" y2="12"/><line x1="3" x2="3.01" y1="18" y2="18"/></svg>
@@ -289,7 +332,7 @@
     </button>
     <button class="nav-item" data-tab="ai" onclick="window.KinetixApp.switchTab('ai')">
       <svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 8V4H8"/><rect width="16" height="12" x="4" y="8" rx="2"/><path d="M2 14h2"/><path d="M20 14h2"/><path d="M15 13v2"/><path d="M9 13v2"/></svg>
-      <span>Quant AI</span>
+      <span>Quant</span>
     </button>
     <button class="nav-item" data-tab="discover" onclick="window.KinetixApp.switchTab('discover')">
       <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"/></svg>
@@ -302,7 +345,23 @@
   </nav>
 </div>
 
-<!-- Symbol Overview Slide-Over -->
+<!-- Vela Quant Left Sliding History Drawer (video_2.mp4 00:10) -->
+<div id="ai-drawer-backdrop" onclick="window.KinetixAI.closeLeftDrawer()"></div>
+<aside id="ai-left-drawer">
+  <div class="search-input-wrap" style="margin-bottom:14px;">
+    <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+    <input id="ai-drawer-search" type="text" placeholder="Tìm đoạn chat và script..." oninput="window.KinetixAI.filterDrawerHistory(this.value)">
+  </div>
+  <div style="font-size:11px;font-weight:700;color:var(--text-muted);margin-bottom:6px;letter-spacing:0.05em;">GẦN ĐÂY</div>
+  <div id="ai-drawer-history-list" style="flex:1;overflow-y:auto;"></div>
+  <div style="border-top:1px solid var(--border-subtle);padding-top:10px;display:flex;flex-direction:column;gap:8px;">
+    <button class="btn btn-sm" style="justify-content:flex-start;" onclick="window.KinetixAI.closeLeftDrawer();window.KinetixAI.openTrainingProfilesSheet()">Hồ sơ Huấn luyện (Elliott/ICT/RAG)</button>
+    <button class="btn btn-sm" style="justify-content:flex-start;" onclick="window.KinetixAI.closeLeftDrawer();window.KinetixAI.openSentinelModal()">AI Sentinel — Theo dõi Live</button>
+    <button class="btn" style="background:var(--white-solid);color:#080A0F;border-color:var(--white-solid);font-weight:700;border-radius:999px;" onclick="window.KinetixAI.newConversation();window.KinetixAI.closeLeftDrawer();">+ Đoạn chat mới</button>
+  </div>
+</aside>
+
+<!-- Symbol Overview Slide-Over (Multi-Model AI Ensemble Gauges) -->
 <div id="symbol-overview-overlay">
   <div class="overview-sticky-bar">
     <button class="icon-btn btn-ghost" onclick="window.KinetixApp.closeSymbolOverview()">
@@ -310,7 +369,7 @@
     </button>
     <div id="overview-sticky-mini" class="overview-sticky-mini">
       <div id="ov-mini-sym" style="font-size:13px;font-weight:600;">XAUUSD</div>
-      <div id="ov-mini-price" class="mono" style="font-size:11px;color:var(--bull);">--</div>
+      <div id="ov-mini-price" class="tabular" style="font-size:11px;color:var(--bull);">--</div>
     </div>
     <button class="btn btn-sm btn-primary" onclick="window.KinetixApp.openChartFromOverview()">Mở Biểu đồ</button>
   </div>
@@ -321,7 +380,7 @@
         <div id="ov-hero-sym" style="font-size:14px;color:var(--text-secondary);font-weight:600;">XAUUSD</div>
       </div>
       <div id="ov-hero-price" class="overview-hero-price tabular">--</div>
-      <div id="ov-hero-change" class="mono" style="font-size:13px;margin-top:4px;">--</div>
+      <div id="ov-hero-change" class="tabular" style="font-size:13px;margin-top:4px;">--</div>
 
       <div class="mini-chart-box">
         <div id="mini-area-chart" style="width:100%;height:100%;"></div>
@@ -331,7 +390,7 @@
       </div>
 
       <div class="sub-tabs">
-        <button class="sub-tab-btn active" onclick="window.KinetixApp.switchOverviewTab('tech', this)">Kỹ thuật</button>
+        <button class="sub-tab-btn active" onclick="window.KinetixApp.switchOverviewTab('tech', this)">Kỹ thuật (AI)</button>
         <button class="sub-tab-btn" onclick="window.KinetixApp.switchOverviewTab('news', this)">Tin tức</button>
         <button class="sub-tab-btn" onclick="window.KinetixApp.switchOverviewTab('nfp', this)">NFP & Macro</button>
       </div>
@@ -350,7 +409,7 @@
   </div>
 </div>
 
-<!-- In-App News Article Reader Overlay (Never Jumps Out of App!) -->
+<!-- In-App News Article Reader -->
 <div id="news-reader-overlay">
   <div class="overview-sticky-bar">
     <button class="icon-btn btn-ghost" onclick="window.KinetixApp.closeNewsReader()">
@@ -362,7 +421,7 @@
   <div id="news-reader-body" class="overview-scroll"></div>
 </div>
 
-<!-- Settings Slide-Over Screen (Matches video_1.mp4 00:00-00:12) -->
+<!-- Settings Overlay -->
 <div id="settings-overlay">
   <div class="overview-sticky-bar">
     <button class="icon-btn btn-ghost" onclick="window.KinetixApp.closeSettingsOverlay()">
@@ -374,7 +433,24 @@
   <div id="settings-overlay-body" class="overview-scroll"></div>
 </div>
 
-<!-- Dynamic Cyber Monday / Upgrade Plans & Feature Comparison Modal (video_1.mp4 00:28-00:50) -->
+<!-- Dedicated Fullscreen Pine Editor Modal (video_1.mp4 03:26) -->
+<div id="pine-editor-modal" class="fullscreen-modal">
+  <div class="overview-sticky-bar">
+    <button class="icon-btn btn-ghost" onclick="window.KinetixApp.closePineEditorModal()">
+      <svg class="svg-icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <input id="pine-ed-title" class="input" style="max-width:210px;padding:6px 10px;font-size:13px;" value="Script Chưa có tên">
+    <div style="display:flex;gap:6px;">
+      <button class="btn btn-sm btn-primary" onclick="window.KinetixApp.runPineFromEditor()">Lưu & Chạy</button>
+    </div>
+  </div>
+  <textarea id="pine-ed-code" class="pine-code-area" spellcheck="false">//@version=6
+indicator("Tập lệnh của tôi", overlay=true)
+len = input.int(20, title="Chu kỳ EMA")
+plot(ta.ema(close, len))</textarea>
+</div>
+
+<!-- Dynamic Cyber Monday / Upgrade Pricing & Comparison Modal -->
 <div id="pricing-modal" class="fullscreen-modal">
   <div id="pricing-modal-content" style="display:flex;flex-direction:column;height:100%;overflow:hidden;"></div>
 </div>
@@ -387,7 +463,7 @@
   </div>
 </div>
 
-<!-- 2-Snap Fluid Bottom Sheet -->
+<!-- 2-Snap Fluid Bottom Sheet (z-index 155 — ALWAYS above Admin & Pricing!) -->
 <div id="sheet-backdrop" onclick="window.KinetixApp.closeSheet()"></div>
 <div id="bottom-sheet" role="dialog" aria-modal="true">
   <div class="sheet-handle-zone" id="sheet-handle-zone">
@@ -400,10 +476,10 @@
   <div id="sheet-body" class="sheet-body"></div>
 </div>
 
-<!-- CentriX-Style Premium Auth Modal -->
+<!-- CentriX-Style Auth Modal -->
 <div id="auth-modal" class="fullscreen-modal">
   <div class="overview-sticky-bar" style="border-bottom-color:transparent;background:transparent;">
-    <button class="icon-btn btn-ghost" onclick="window.KinetixApp.closeAuthModal()" title="Đóng">
+    <button class="icon-btn btn-ghost" onclick="window.KinetixApp.closeAuthModal()">
       <svg class="svg-icon" viewBox="0 0 24 24"><path d="M18 6 6 18M6 6l12 12"/></svg>
     </button>
     <span></span>
@@ -412,7 +488,7 @@
   <div id="auth-modal-body" class="auth-centrix-shell"></div>
 </div>
 
-<!-- Full Long-Form Legal Document Modal (Terms / Privacy / Cookie / Rules) -->
+<!-- Legal Modal -->
 <div id="legal-modal" class="fullscreen-modal">
   <div class="overview-sticky-bar">
     <button class="icon-btn btn-ghost" onclick="window.KinetixApp.closeLegalModal()">
@@ -424,7 +500,7 @@
   <div id="legal-modal-body" class="overview-scroll"></div>
 </div>
 
-<!-- Highest Z-Index Reset Password Modal (?reset_token=...) -->
+<!-- Highest Z-Index Reset Password Modal -->
 <div id="reset-password-modal" class="fullscreen-modal">
   <div class="overview-sticky-bar">
     <strong style="font-size:15px;">Đặt lại mật khẩu mới</strong>
@@ -449,7 +525,7 @@
       </button>
       <div>
         <div style="font-size:15px;font-weight:600;">Quản trị Admin</div>
-        <div style="font-size:11px;color:var(--text-secondary);">Hệ thống · Gói & So sánh · Sự kiện · VietQR · AI · An ninh</div>
+        <div style="font-size:11px;color:var(--text-secondary);">Hệ thống · Gói & So sánh · AI Hội đồng · VietQR · An ninh</div>
       </div>
     </div>
     <div style="display:flex;gap:6px;">
@@ -465,7 +541,6 @@
 <input type="file" id="hidden-img-input" accept="image/*" class="hidden">
 <div id="toast-stack"></div>
 
-<!-- Synchronized Scripts (Exact match with sw.js and .github/workflows/build-app.yml) -->
 <script src="./js/storage.js"></script>
 <script src="./js/ui-kit.js"></script>
 <script src="./js/datafeed.js"></script>
