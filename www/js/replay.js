@@ -187,8 +187,20 @@ window.KinetixReplay = (function () {
     window.KinetixApp.toast('Đã lưu ảnh chụp chart vào Nhật ký cục bộ.');
   }
 
+  function confirmExitReplay() {
+    const sym = window.KinetixChart.getSymbol();
+    window.KinetixApp.openSheet('Xác nhận thoát Bar Replay', `
+      <p style="font-size:14px;color:var(--text-secondary);margin:0 0 16px;">Bạn có muốn thoát chế độ Bar Replay dành cho <strong>${sym}</strong> không?</p>
+      <div class="hub-grid-2">
+        <button class="btn" onclick="window.KinetixApp.closeSheet()">KHÔNG</button>
+        <button class="btn btn-primary" onclick="window.KinetixApp.closeSheet();window.KinetixReplay.toggleReplayDock()">CÓ</button>
+      </div>
+    `);
+  }
+
   return {
     toggleReplayDock,
+    confirmExitReplay,
     cutAtStart,
     stepForward,
     togglePlay,
