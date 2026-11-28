@@ -104,6 +104,19 @@ window.KinetixChart = (function () {
       });
     } else if (chartType === 'line') {
       mainSeries = chart.addLineSeries({ color: '#2962FF', lineWidth: 2 });
+    } else if (chartType === 'baseline') {
+      mainSeries = chart.addBaselineSeries({
+        topLineColor: '#089981', topFillColor1: 'rgba(8,153,129,0.28)', topFillColor2: 'rgba(8,153,129,0.02)',
+        bottomLineColor: '#F23645', bottomFillColor1: 'rgba(242,54,69,0.02)', bottomFillColor2: 'rgba(242,54,69,0.28)'
+      });
+    } else if (chartType === 'bar') {
+      mainSeries = chart.addBarSeries({ upColor: '#089981', downColor: '#F23645' });
+    } else if (chartType === 'hollow') {
+      mainSeries = chart.addCandlestickSeries({
+        upColor: '#000000', downColor: '#F23645',
+        borderUpColor: '#089981', borderDownColor: '#F23645',
+        wickUpColor: '#089981', wickDownColor: '#F23645'
+      });
     } else {
       mainSeries = chart.addCandlestickSeries({
         upColor: '#089981', downColor: '#F23645',
@@ -141,7 +154,7 @@ window.KinetixChart = (function () {
     visibleCandles = candles || [];
     if (!mainSeries || !visibleCandles.length) return;
     const data = chartType === 'heikin_ashi' ? toHeikinAshi(visibleCandles) : visibleCandles;
-    if (chartType === 'area' || chartType === 'line') {
+    if (chartType === 'area' || chartType === 'line' || chartType === 'baseline') {
       mainSeries.setData(data.map(c => ({ time: c.time, value: c.close })));
     } else {
       mainSeries.setData(data.map(c => ({ time: c.time, open: c.open, high: c.high, low: c.low, close: c.close })));
@@ -169,6 +182,10 @@ window.KinetixChart = (function () {
     applyChartPreferences();
     document.getElementById('chart-sym-btn-label').textContent = currentSymbol;
     document.getElementById('chart-tf-btn-label').textContent = currentTf;
+    const vqSym = document.getElementById('vq-ctx-sym');
+    if (vqSym) vqSym.textContent = `${currentSymbol} · ${currentTf}`;
+    const vqLogo = document.getElementById('vq-ctx-logo');
+    if (vqLogo && window.KinetixUI) vqLogo.innerHTML = window.KinetixUI.getAssetLogoHtml(currentSymbol, 18);
 
     const loaded = await window.KinetixDatafeed.loadCandles(currentSymbol, currentTf, (fresh) => {
       if (window.KinetixReplay && window.KinetixReplay.isActive()) return;
@@ -294,6 +311,8 @@ window.KinetixChart = (function () {
   }
 
   function renderLegend() {
+    const cnt = document.getElementById('ind-collapse-count');
+    if (cnt) cnt.textContent = String(activeIndicators.length);
     const stack = document.getElementById('ind-legend-stack');
     if (!stack) return;
     stack.innerHTML = activeIndicators.map((ind) => `
@@ -473,9 +492,62 @@ window.KinetixChart = (function () {
     });
   }
 
+  let compareSeries = null;
+  let legendExpanded = false;
+
+  function toggleLegendCollapse() {
+    legendExpanded = !legendExpanded;
+    document.getElementById('ind-legend-stack')?.classList.toggle('hidden', !legendExpanded);
+    const caret = document.getElementById('ind-collapse-caret');
+    if (caret) caret.textContent = legendExpanded ? '▴' : '▾';
+  }
+
+  function toggleAutoScale() {
+    if (!chart) return;
+    chart.timeScale().fitContent();
+    document.getElementById('btn-scale-auto')?.classList.add('active');
+    if (window.KinetixApp) window.KinetixApp.toast('Đã căn tự động khung biểu đồ (Auto).');
+  }
+
+  function toggleLogScale() {
+    const next = localStorage.getItem('kinetix_pref_log_scale') !== '1';
+    localStorage.setItem('kinetix_pref_log_scale', next ? '1' : '0');
+    document.getElementById('btn-scale-log')?.classList.toggle('active', next);
+    applyChartPreferences();
+    if (window.KinetixApp) window.KinetixApp.toast(next ? 'Đã bật Thang Logarit (L).' : 'Đã tắt Thang Logarit.');
+  }
+
+  async function addCompareSymbol(sym) {
+    if (!chart) return;
+    if (compareSeries) {
+      try { chart.removeSeries(compareSeries); } catch (_) {}
+      compareSeries = null;
+    }
+    const loaded = await window.KinetixDatafeed.loadCandles(sym, currentTf);
+    if (!loaded.candles?.length) return;
+    compareSeries = chart.addLineSeries({
+      color: '#F59E0B', lineWidth: 1.8, priceScaleId: 'compare',
+      title: `So sánh: ${sym}`
+    });
+    compareSeries.setData(loaded.candles.map(c => ({ time: c.time, value: c.close })));
+    if (window.KinetixApp) window.KinetixApp.toast(`Đang so sánh chồng lớp mã ${sym} lên biểu đồ.`);
+  }
+
+  function removeCompareSymbol() {
+    if (chart && compareSeries) {
+      try { chart.removeSeries(compareSeries); } catch (_) {}
+      compareSeries = null;
+    }
+  }
+
   return {
     init,
     applyChartPreferences,
+    toggleLegendCollapse,
+    toggleAutoScale,
+    toggleLogScale,
+    addCompareSymbol,
+    removeCompareSymbol,
     loadSymbol,
     setChartType,
     renderMainData,
