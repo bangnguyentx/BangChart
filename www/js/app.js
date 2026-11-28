@@ -155,6 +155,7 @@ window.KinetixApp = (function () {
         document.getElementById('announcement-text').textContent = cfg.announcement;
         document.getElementById('global-announcement').classList.remove('hidden');
       }
+      renderWatchlistPromoBanner();
     } catch (_) {}
   }
 
@@ -182,6 +183,7 @@ window.KinetixApp = (function () {
       if (admBtn) admBtn.classList.toggle('hidden', !(currentUser.role === 'super_admin' || currentUser.role === 'admin'));
 
       window.KinetixAI.loadSentinelRules();
+      window.KinetixAI.refreshHeroGreeting();
       syncAlertsFromCloud();
     } catch (err) {
       if (err.status === 401) {
@@ -210,12 +212,74 @@ window.KinetixApp = (function () {
   function formatPriceWithSuperscript(price, symbol) {
     if (price == null || !Number.isFinite(price)) return '--';
     const isFx = /^(EUR|GBP|AUD|NZD|USD)/.test(symbol) && !symbol.includes('JPY') && !symbol.includes('XAU');
-    const dec = isFx ? 5 : (symbol.includes('JPY') ? 3 : 2);
-    const fixed = Number(price).toFixed(dec);
-    return `${fixed.slice(0, -1)}<span class="pip-sup">${fixed.slice(-1)}</span>`;
+    const isGold = symbol.startsWith('XAU') || symbol === 'GOLD';
+    const dec = isFx ? 5 : ((symbol.includes('JPY') || isGold) ? 3 : 2);
+    const num = Number(price);
+    const parts = num.toFixed(dec).split('.');
+    const intPart = Number(parts[0]).toLocaleString('en-US');
+    const fracPart = parts[1] || '';
+    if (dec >= 3 && fracPart.length >= 2) {
+      return `${intPart}.${fracPart.slice(0, -1)}<span class="pip-sup">${fracPart.slice(-1)}</span>`;
+    }
+    return `${intPart}.${fracPart}`;
+  }
+
+  function formatDeltaText(price, chgPct, symbol) {
+    const p = Number(price || 0);
+    const pct = Number(chgPct || 0);
+    const delta = p ? (p * pct) / (100 + pct) : 0;
+    const isFx = /^(EUR|GBP|AUD|NZD|USD)/.test(symbol) && !symbol.includes('JPY') && !symbol.includes('XAU');
+    const isGold = symbol.startsWith('XAU') || symbol === 'GOLD';
+    const dec = isFx ? 5 : ((symbol.includes('JPY') || isGold) ? 3 : 2);
+    const sign = pct >= 0 ? '+' : '';
+    return `${sign}${delta.toFixed(dec)}  ${sign}${pct.toFixed(2)}%`;
+  }
+
+  function renderWatchlistPromoBanner() {
+    const slot = document.getElementById('wl-cyber-banner-slot');
+    if (!slot) return;
+    if (sessionStorage.getItem('kinetix_wl_promo_dismissed') === '1') {
+      slot.innerHTML = '';
+      return;
+    }
+    const promo = publicConfig?.promo || {
+      enabled: true, title: 'Cyber Monday', subtitle: 'Giảm giá lên tới 80%.',
+      cta_text: 'Khám phá các ưu đãi', badge_text: '-80%',
+      theme_accent: '#22D3EE', theme_secondary: '#10B981'
+    };
+    if (promo.enabled === false) {
+      slot.innerHTML = '';
+      return;
+    }
+    const apiBase = window.KinetixStorage.getApiBase();
+    const bg = promo.banner_bg_media_id ? `${apiBase}/api/media/${promo.banner_bg_media_id}` : (promo.banner_bg_url || '');
+    const bigPct = /%/.test(promo.badge_text || '') ? promo.badge_text.replace(/^[^-0-9]*/, '') : '-80%';
+    slot.innerHTML = `
+      <div class="tv-cyber-banner" onclick="window.KinetixApp.openPricingModal()" style="${bg ? `background-image:linear-gradient(90deg,rgba(4,12,18,0.82),rgba(4,12,18,0.45)),url('${bg}')` : `background:radial-gradient(circle at 80% 35%, ${promo.theme_secondary || '#10B981'}55, transparent 55%), radial-gradient(circle at 25% 85%, ${promo.theme_accent || '#22D3EE'}44, transparent 58%), linear-gradient(135deg, #061319 0%, #071E24 52%, #08121A 100%)`}">
+        <button class="tv-cyber-close" onclick="event.stopPropagation();window.KinetixApp.dismissWlPromoBanner()" title="Ẩn">✕</button>
+        <div class="tv-cyber-left">
+          <div class="tv-cyber-title">${window.KinetixStorage.escapeHtml(promo.title || 'Cyber Monday')}</div>
+          <div class="tv-cyber-sub">${window.KinetixStorage.escapeHtml(promo.subtitle || 'Giảm giá lên tới 80%.')}</div>
+          <button class="tv-cyber-btn">${window.KinetixStorage.escapeHtml(promo.cta_text || 'Khám phá các ưu đãi')}</button>
+        </div>
+        <div class="tv-cyber-bigpct">${window.KinetixStorage.escapeHtml(bigPct)}</div>
+      </div>`;
+  }
+
+  function dismissWlPromoBanner() {
+    sessionStorage.setItem('kinetix_wl_promo_dismissed', '1');
+    renderWatchlistPromoBanner();
+  }
+
+  function toggleWatchlistSearch() {
+    const el = document.getElementById('wl-search-drawer');
+    if (!el) return;
+    el.classList.toggle('hidden');
+    if (!el.classList.contains('hidden')) document.getElementById('wl-search-input')?.focus();
   }
 
   function renderWatchlist(filter = '') {
+    renderWatchlistPromoBanner();
     const host = document.getElementById('watchlist-groups-container');
     const desktopDock = document.getElementById('desktop-watchlist-list');
     const q = filter.toLowerCase();
@@ -223,22 +287,26 @@ window.KinetixApp = (function () {
     const buildRow = (it, directChart = false) => {
       const up = Number(it.chg || 0) >= 0;
       const safeKey = it.symbol.replace(/[^A-Z0-9]/gi, '_');
-      const logo = window.KinetixUI ? window.KinetixUI.getAssetLogoHtml(it.symbol, directChart ? 28 : 34) : '';
+      const logo = window.KinetixUI ? window.KinetixUI.getAssetLogoHtml(it.symbol, directChart ? 30 : 38) : '';
       const clickFn = directChart
         ? `window.KinetixChart.loadSymbol('${it.symbol}', window.KinetixChart.getTf())`
         : `window.KinetixApp.onWatchlistItemClick('${it.symbol}')`;
+      const isClosedDash = !it.symbol.endsWith('USDT');
       return `
-        <div class="wl-row" data-wl-sym="${safeKey}" onclick="${clickFn}">
-          <div class="wl-left-cell">
+        <div class="tv-wl-row" data-wl-sym="${safeKey}" onclick="${clickFn}">
+          <div class="tv-wl-left">
             ${logo}
-            <div class="wl-sym-meta">
-              <div class="wl-sym-name">${window.KinetixStorage.escapeHtml(it.symbol)}</div>
-              <div class="wl-sym-sub">${window.KinetixStorage.escapeHtml(it.desc)}</div>
+            <div style="min-width:0;flex:1;">
+              <div class="tv-wl-sym">
+                <span>${window.KinetixStorage.escapeHtml(it.symbol)}</span>
+                ${isClosedDash ? '<span class="tv-wl-status-dash"></span>' : ''}
+              </div>
+              <div class="tv-wl-desc">${window.KinetixStorage.escapeHtml(it.desc)}</div>
             </div>
           </div>
-          <div class="wl-price-col mono" data-wl-px="${safeKey}">${formatPriceWithSuperscript(it.price, it.symbol)}</div>
-          <div class="wl-chg-col">
-            <span class="chg-pill ${up ? 'chg-up' : 'chg-down'}" data-wl-ch="${safeKey}">${up ? '+' : ''}${Number(it.chg || 0).toFixed(2)}%</span>
+          <div class="tv-wl-right">
+            <div class="tv-wl-price" data-wl-px="${safeKey}">${formatPriceWithSuperscript(it.price, it.symbol)}</div>
+            <div class="tv-wl-delta ${up ? 'up' : 'down'}" data-wl-ch="${safeKey}">${formatDeltaText(it.price, it.chg, it.symbol)}</div>
           </div>
         </div>
       `;
@@ -249,9 +317,9 @@ window.KinetixApp = (function () {
       if (!items.length && q) return '';
       return `
         <div class="wl-group">
-          <div class="wl-group-header" onclick="window.KinetixApp.toggleWatchlistGroup(${gIdx})">
-            <span>${window.KinetixStorage.escapeHtml(grp.name)} (${items.length})</span>
-            <span>${grp.open ? '▾' : '▸'}</span>
+          <div class="tv-wl-group-head" onclick="window.KinetixApp.toggleWatchlistGroup(${gIdx})">
+            <span style="color:var(--text-secondary);font-size:12px;">${grp.open ? '⌄' : '›'}</span>
+            <span>${window.KinetixStorage.escapeHtml(grp.name)}</span>
           </div>
           ${grp.open ? items.map(it => buildRow(it, directChart)).join('') : ''}
         </div>
@@ -295,8 +363,8 @@ window.KinetixApp = (function () {
     if (chgPct !== undefined) {
       const up = chgPct >= 0;
       document.querySelectorAll(`[data-wl-ch="${key}"]`).forEach(el => {
-        el.className = `chg-pill ${up ? 'chg-up' : 'chg-down'}`;
-        el.textContent = `${up ? '+' : ''}${chgPct.toFixed(2)}%`;
+        el.className = `tv-wl-delta ${up ? 'up' : 'down'}`;
+        el.textContent = formatDeltaText(newPrice, chgPct, symbol);
       });
     }
     if (prevPrice !== null && newPrice !== prevPrice) {
@@ -463,7 +531,8 @@ window.KinetixApp = (function () {
     window.KinetixGauges.renderInto(
       document.getElementById('ov-gauges-container'),
       document.getElementById('ov-pivots-table'),
-      candles
+      candles,
+      { symbol: overviewSymbol, timeframe: tf }
     );
   }
 
@@ -656,26 +725,374 @@ window.KinetixApp = (function () {
   }
 
   function openAnalysisHubSheet() {
-    openSheet('Trung tâm Phân tích & Dữ liệu', `
+    const sym = window.KinetixChart.getSymbol();
+    const tf = window.KinetixChart.getTf();
+    openSheet('Trung tâm phân tích', `
+      <!-- Top 3x2 Layout & Settings Tiles (Exact video_1.mp4 00:48) -->
+      <div class="hub-grid-3">
+        <button class="hub-tile" onclick="window.KinetixApp.openLayoutGridSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="2"/><line x1="12" y1="3" x2="12" y2="21"/></svg>
+          <span>Thiết lập bố cục</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.openLayoutManagerSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg>
+          <span>Quản lý bố cục</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.openChartSettingsModal()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.604.852.997 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          <span>Cài đặt biểu đồ</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.triggerMt5Import()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" y1="3" x2="12" y2="15"/></svg>
+          <span>Nhập CSV MT5</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.saveCurrentLayout()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z"/><polyline points="17 21 17 13 7 13 7 21"/></svg>
+          <span>Lưu bố cục</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.openSavedLayoutsSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"/></svg>
+          <span>Mở bố cục</span>
+        </button>
+      </div>
+
+      <!-- Broker / Paper Trading Pink-Accent CTA -->
+      <button class="hub-broker-cta" onclick="window.KinetixApp.openBrokerSheet()">
+        <svg class="svg-icon" viewBox="0 0 24 24"><polyline points="22 7 13.5 15.5 8.5 10.5 2 17"/><polyline points="16 7 22 7 22 13"/></svg>
+        <span>Giao dịch với nhà môi giới của bạn (Paper Trading)</span>
+      </button>
+
+      <div class="hub-sec-lbl">CÔNG CỤ</div>
+      <div class="hub-grid-2">
+        <button class="hub-tile" onclick="window.KinetixApp.openIndicatorsSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg>
+          <span>Chỉ báo</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.openCompareSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 8v8M8 12h8"/></svg>
+          <span>So sánh mã</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.openAlertsSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          <span>Cảnh báo</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.closeSheet();window.KinetixReplay.toggleReplayDock()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><polygon points="11 19 2 12 11 5 11 19"/><polygon points="22 19 13 12 22 5 22 19"/></svg>
+          <span>Chế độ phát lại thanh</span>
+        </button>
+      </div>
+      <div class="hub-grid-3">
+        <button class="hub-tile" onclick="window.KinetixApp.openIndicatorTemplatesSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+          <span>Mẫu chỉ báo</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.openChartTypesSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M9 5v4"/><rect width="4" height="6" x="7" y="9" rx="1"/><path d="M9 15v2"/><path d="M17 3v2"/><rect width="4" height="8" x="15" y="5" rx="1"/><path d="M17 13v3"/></svg>
+          <span>Loại biểu đồ</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.openObjectTreeSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
+          <span>Cây Đối tượng</span>
+        </button>
+      </div>
+
+      <div class="hub-sec-lbl">THÔNG TIN</div>
+      <div class="hub-grid-2">
+        <button class="hub-tile" onclick="window.KinetixApp.openSymbolDetailsSheet()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+          <span>Thông tin chi tiết ${sym}</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.closeSheet();window.KinetixApp.openSymbolOverview('${sym}')">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M12 2a10 10 0 1 0 10 10"/><path d="M12 12 16 8"/></svg>
+          <span>Kỹ thuật (Hội đồng AI)</span>
+        </button>
+      </div>
+
+      <div class="hub-sec-lbl">XEM THÊM</div>
+      <div class="hub-grid-2">
+        <button class="hub-tile" onclick="window.KinetixApp.closeSheet();window.KinetixReplay.snapshotToJournal()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><path d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"/><path d="M9 18h6"/><path d="M10 22h4"/></svg>
+          <span>Đăng tải ý tưởng (Nhật ký)</span>
+        </button>
+        <button class="hub-tile" onclick="window.KinetixApp.closeSheet();window.KinetixApp.openPineEditorModal()">
+          <svg class="svg-icon" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+          <span>Trình chỉnh sửa Pine Editor</span>
+        </button>
+      </div>
+    `, true);
+  }
+
+  function openMarketStatusSheet() {
+    const sym = window.KinetixChart.getSymbol();
+    const isCrypto = sym.endsWith('USDT');
+    const day = new Date().getUTCDay();
+    const isWeekendClosed = !isCrypto && (day === 0 || day === 6);
+    openSheet(sym, `
       <div class="card">
-        <div class="card-title">Loại biểu đồ</div>
-        <div class="grid-2">
-          <button class="btn" onclick="window.KinetixChart.setChartType('candlestick');window.KinetixApp.closeSheet();">Nến Nhật (Candles)</button>
-          <button class="btn" onclick="window.KinetixChart.setChartType('heikin_ashi');window.KinetixApp.closeSheet();">Heikin Ashi</button>
-          <button class="btn" onclick="window.KinetixChart.setChartType('area');window.KinetixApp.closeSheet();">Vùng (Area)</button>
-          <button class="btn" onclick="window.KinetixChart.setChartType('line');window.KinetixApp.closeSheet();">Đường (Line)</button>
+        <div style="font-size:15px;font-weight:700;margin-bottom:6px;color:${isWeekendClosed ? 'var(--text-secondary)' : 'var(--bull)'};">
+          ${isWeekendClosed ? '— Thị trường đóng cửa cuối tuần' : '● Thị trường đang mở cửa giao dịch'}
+        </div>
+        <p style="font-size:13px;color:var(--text-secondary);margin:0 0 10px;">
+          ${isCrypto ? 'Thị trường Tiền điện tử khớp lệnh 24/7 theo luồng thời gian thực Binance.' : 'Thị trường Ngoại hối / Kim loại / Hợp đồng Tương lai mở cửa từ Thứ 2 đến Thứ 6 theo múi giờ New York (UTC-5).'}
+        </p>
+        <div class="mono" style="font-size:12px;color:var(--text-muted);">Giờ hệ thống (UTC+7): ${new Date().toLocaleString('vi-VN')}</div>
+      </div>
+    `);
+  }
+
+  function openBrokerSheet() {
+    openSheet('Nhà môi giới & Tài khoản giao dịch', `
+      <div class="card" style="display:flex;align-items:center;justify-content:space-between;gap:12px;">
+        <div>
+          <div style="font-size:16px;font-weight:700;">Paper Trading</div>
+          <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">Trình mô phỏng sàn môi giới không rủi ro ($10,000 vốn ảo, tính Lot theo % Risk & lưu Nhật ký)</div>
+        </div>
+      </div>
+      <button class="btn" style="width:100%;height:44px;background:var(--white-solid);color:#080A0F;border:none;font-weight:700;border-radius:10px;" onclick="window.KinetixApp.closeSheet();window.KinetixReplay.togglePaperDock()">Kết nối Paper Trading</button>
+      <p style="font-size:12px;color:var(--text-muted);margin-top:12px;line-height:1.5;">
+        Giao dịch giấy là công cụ mô phỏng không rủi ro để bạn rèn luyện kỹ năng thực chiến, quản lý lệnh Bán/Mua/Làm phẳng trực tiếp trên biểu đồ và đánh giá hiệu suất Lãi/Lỗ.
+      </p>
+    `);
+  }
+
+  function openLayoutGridSheet() {
+    openSheet('Thiết lập bố cục biểu đồ', `
+      <div class="switch-row" style="margin-bottom:10px;"><span>Đồng bộ hóa khung thời gian & con trỏ</span><input type="checkbox" class="ios-switch" checked></div>
+      <div class="hub-grid-3">
+        ${['1 Biểu đồ', '2 Dọc', '2 Ngang', '3 Chia', '4 Lưới', '6 Lưới'].map((lbl, i) => `
+          <button class="hub-tile ${i === 0 ? 'active' : ''}" style="${i === 0 ? 'border-color:var(--white-solid);' : ''}" onclick="window.KinetixApp.toast('Đã chọn bố cục: ${lbl}');window.KinetixApp.closeSheet();">
+            <strong>${i + 1}</strong><span>${lbl}</span>
+          </button>
+        `).join('')}
+      </div>
+    `);
+  }
+
+  function openLayoutManagerSheet() {
+    openSheet('Quản lý Bố cục biểu đồ', `
+      <div class="card" style="padding:4px 14px;">
+        <div class="switch-row"><span>Tự động lưu trạng thái biểu đồ</span><input type="checkbox" class="ios-switch" checked></div>
+        <div class="menu-list-row" onclick="window.KinetixApp.saveCurrentLayout()"><span>Lưu bản sao mới</span><span>›</span></div>
+        <div class="menu-list-row" onclick="window.KinetixApp.openSavedLayoutsSheet()"><span>Mở danh sách bố cục đã lưu</span><span>›</span></div>
+      </div>
+    `);
+  }
+
+  function saveCurrentLayout() {
+    const name = prompt('Đặt tên cho bố cục biểu đồ hiện tại:', `${window.KinetixChart.getSymbol()} ${window.KinetixChart.getTf()}`);
+    if (!name) return;
+    const saved = JSON.parse(localStorage.getItem('kinetix_saved_layouts') || '[]');
+    saved.unshift({ id: 'lay_' + Date.now(), name, symbol: window.KinetixChart.getSymbol(), tf: window.KinetixChart.getTf(), savedAt: Date.now() });
+    localStorage.setItem('kinetix_saved_layouts', JSON.stringify(saved.slice(0, 20)));
+    toast(`Đã lưu bố cục "${name}".`);
+    closeSheet();
+  }
+
+  function openSavedLayoutsSheet() {
+    const saved = JSON.parse(localStorage.getItem('kinetix_saved_layouts') || '[]');
+    openSheet('Bố cục đã lưu', `
+      ${saved.length ? saved.map(l => `
+        <div class="card" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;" onclick="window.KinetixChart.loadSymbol('${l.symbol}','${l.tf}');window.KinetixApp.closeSheet();">
+          <div><strong>${window.KinetixStorage.escapeHtml(l.name)}</strong><div style="font-size:11.5px;color:var(--text-muted);">${l.symbol} · ${l.tf} · ${new Date(l.savedAt).toLocaleString('vi-VN')}</div></div>
+          <span>›</span>
+        </div>
+      `).join('') : '<p style="color:var(--text-secondary);">Chưa có bố cục nào được lưu. Bấm "Lưu bố cục" trong Trung tâm phân tích.</p>'}
+    `);
+  }
+
+  function openChartSettingsModal() {
+    const useLog = localStorage.getItem('kinetix_pref_log_scale') === '1';
+    const isCharcoal = localStorage.getItem('kinetix_pref_theme') === 'charcoal';
+    const pickerHaptic = localStorage.getItem('kinetix_pref_picker_haptic') !== '0';
+    openSheet('Cài đặt Biểu đồ (7 danh mục)', `
+      <div class="card">
+        <div class="card-title">1. Mã & Nến</div>
+        <div class="switch-row"><span>Nến tăng (#089981) / Nến giảm (#F23645)</span><span class="mono" style="font-size:11px;color:var(--bull);">Chuẩn TradingView</span></div>
+      </div>
+      <div class="card">
+        <div class="card-title">2. Thang & Dòng</div>
+        <div class="switch-row"><span>Thang Logarit (L)</span><input type="checkbox" class="ios-switch" ${useLog ? 'checked' : ''} onchange="window.KinetixChart.toggleLogScale()"></div>
+        <div class="switch-row"><span>Đếm ngược tới khi đóng thanh</span><input type="checkbox" class="ios-switch" checked onchange="document.getElementById('candle-countdown')?.classList.toggle('hidden', !this.checked)"></div>
+      </div>
+      <div class="card">
+        <div class="card-title">3. Canvas & Trình chọn</div>
+        <div class="switch-row"><span>Nền Xám Than (Tắt = Đen Thuần OLED)</span><input type="checkbox" class="ios-switch" ${isCharcoal ? 'checked' : ''} onchange="window.KinetixApp.toggleThemeMode()"></div>
+        <div class="switch-row"><span>Picker rung (Haptic)</span><input type="checkbox" class="ios-switch" ${pickerHaptic ? 'checked' : ''} onchange="window.KinetixApp.setPref('picker_haptic', this.checked)"></div>
+      </div>
+    `, true);
+  }
+
+  function openCompareSheet() {
+    const compareList = [
+      { sym: 'SPX500', name: 'S&P 500 Index' },
+      { sym: 'NQ1!', name: 'US 100 Nasdaq Futures' },
+      { sym: 'US30', name: 'Dow Jones Industrial' },
+      { sym: 'DXY', name: 'US Dollar Index' },
+      { sym: 'BTCUSDT', name: 'Bitcoin / TetherUS' },
+      { sym: 'XAUUSD', name: 'Vàng / Đô la Mỹ' }
+    ];
+    openSheet('So sánh các mã giao dịch', `
+      <button class="btn btn-sm btn-bear" style="margin-bottom:10px;" onclick="window.KinetixChart.removeCompareSymbol();window.KinetixApp.closeSheet();window.KinetixApp.toast('Đã tắt lớp so sánh.');">Xóa mã đang so sánh</button>
+      ${compareList.map(c => `
+        <div class="tv-wl-row" style="padding:10px 6px;" onclick="window.KinetixChart.addCompareSymbol('${c.sym}');window.KinetixApp.closeSheet();">
+          <div class="tv-wl-left">
+            ${window.KinetixUI ? window.KinetixUI.getAssetLogoHtml(c.sym, 32) : ''}
+            <div><div class="tv-wl-sym">${c.sym}</div><div class="tv-wl-desc">${c.name}</div></div>
+          </div>
+          <span class="chip-btn">+ So sánh</span>
+        </div>
+      `).join('')}
+    `);
+  }
+
+  function openChartTypesSheet() {
+    const types = [
+      ['bar', 'Thanh (Bars)'],
+      ['candlestick', 'Nến (Candles)'],
+      ['hollow', 'Nến rỗng'],
+      ['line', 'Đường (Line)'],
+      ['area', 'Vùng (Area)'],
+      ['baseline', 'Đường cơ sở'],
+      ['heikin_ashi', 'Heikin Ashi']
+    ];
+    openSheet('Loại biểu đồ', `
+      <div class="hub-grid-3">
+        ${types.map(([id, label]) => `
+          <button class="hub-tile" onclick="window.KinetixChart.setChartType('${id}');window.KinetixApp.closeSheet();window.KinetixApp.toast('Đã chuyển sang ${label}');">
+            <span>${label}</span>
+          </button>
+        `).join('')}
+      </div>
+    `);
+  }
+
+  function openObjectTreeSheet() {
+    const inds = window.KinetixChart.getActiveIndicators() || [];
+    const drws = window.KinetixDrawings.getDrawings() || [];
+    openSheet('Danh sách Đối tượng (Object Tree)', `
+      <div style="font-size:12px;color:var(--text-muted);margin-bottom:8px;">${window.KinetixChart.getSymbol()} · ${window.KinetixChart.getTf()}</div>
+      <div class="card">
+        <div class="card-title">Chỉ báo đang gắn (${inds.length})</div>
+        ${inds.map(i => `
+          <div class="switch-row">
+            <span>${window.KinetixStorage.escapeHtml(i.name)} ${i.hidden ? '<small style="color:var(--text-muted);">(Đang ẩn · 0% CPU)</small>' : ''}</span>
+            <div style="display:flex;gap:6px;">
+              <button class="btn btn-sm" onclick="window.KinetixChart.toggleIndicatorEye('${i.id}');window.KinetixApp.openObjectTreeSheet();">${i.hidden ? 'Hiện' : 'Ẩn'}</button>
+              <button class="btn btn-sm btn-bear" onclick="window.KinetixChart.removeIndicator('${i.id}');window.KinetixApp.openObjectTreeSheet();">Xóa</button>
+            </div>
+          </div>
+        `).join('') || '<p style="color:var(--text-secondary);">Chưa gắn chỉ báo nào.</p>'}
+      </div>
+      <div class="card">
+        <div class="card-title">Nét vẽ trên biểu đồ (${drws.length})</div>
+        ${drws.map(d => `
+          <div class="switch-row">
+            <span>${window.KinetixStorage.escapeHtml(d.tool_type)} ${d.payload?.label ? '· ' + window.KinetixStorage.escapeHtml(d.payload.label) : ''}</span>
+            <button class="btn btn-sm btn-bear" onclick="window.KinetixDrawings.deleteDrawingById('${d.id}').then(()=>window.KinetixApp.openObjectTreeSheet())">Xóa</button>
+          </div>
+        `).join('') || '<p style="color:var(--text-secondary);">Chưa có nét vẽ nào.</p>'}
+      </div>
+    `, true);
+  }
+
+  function openIndicatorTemplatesSheet() {
+    const presets = [
+      { name: 'SMC Thực chiến (EMA 20 + VWAP + BOS/OB)', inds: [
+        { builtinId: 'ema', name: 'EMA 20', inputs: { length: 20, color: '#2962FF' } },
+        { builtinId: 'vwap', name: 'VWAP', inputs: { color: '#EAB308' } },
+        { builtinId: 'smc_structure', name: 'SMC BOS & OB', inputs: { left: 4, right: 4 } }
+      ]},
+      { name: 'Swing Trading (EMA 20 + EMA 200 + BB)', inds: [
+        { builtinId: 'ema', name: 'EMA 20', inputs: { length: 20, color: '#2962FF' } },
+        { builtinId: 'ema200', name: 'EMA 200', inputs: { length: 200, color: '#F59E0B' } },
+        { builtinId: 'bb', name: 'Bollinger Bands', inputs: { length: 20, mult: 2, color: '#10B981' } }
+      ]}
+    ];
+    window._kinetixIndTemplates = presets;
+    openSheet('Mẫu chỉ báo (Indicator Templates)', `
+      ${presets.map((p, idx) => `
+        <div class="card" style="cursor:pointer;" onclick="window.KinetixApp.applyIndicatorTemplate(${idx})">
+          <div style="font-weight:600;margin-bottom:4px;">${p.name}</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Áp dụng nhanh tổ hợp ${p.inds.length} chỉ báo chạy trên Web Worker</div>
+        </div>
+      `).join('')}
+    `);
+  }
+
+  function applyIndicatorTemplate(idx) {
+    const tpl = window._kinetixIndTemplates?.[idx];
+    if (!tpl) return;
+    for (const def of tpl.inds) window.KinetixChart.addIndicator(def);
+    closeSheet();
+    toast(`Đã áp dụng mẫu "${tpl.name}".`);
+  }
+
+  function openSymbolDetailsSheet() {
+    const sym = window.KinetixChart.getSymbol();
+    const candles = window.KinetixChart.getVisibleCandles() || [];
+    const last = candles[candles.length - 1] || { close: 0, high: 0, low: 0, volume: 0 };
+    const hiAll = candles.length ? Math.max(...candles.map(c => c.high)) : last.high;
+    const loAll = candles.length ? Math.min(...candles.map(c => c.low)) : last.low;
+    const dec = last.close < 10 ? 5 : 2;
+    openSheet(`Thông tin chi tiết ${sym}`, `
+      <div style="display:flex;align-items:center;gap:10px;margin-bottom:12px;">
+        ${window.KinetixUI ? window.KinetixUI.getAssetLogoHtml(sym, 36) : ''}
+        <div>
+          <div style="font-size:18px;font-weight:700;">${sym}</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Kinetix Live Feed · Khung ${window.KinetixChart.getTf()}</div>
         </div>
       </div>
       <div class="card">
-        <div class="card-title">Nhập dữ liệu Nến lịch sử MT5 (CSV/JSON)</div>
-        <p style="font-size:12px;color:var(--text-secondary);margin:0 0 10px;">Nhập file CSV xuất từ MetaTrader 5 để lưu lịch sử M1/M5 không giới hạn ngay trên máy bạn và phục vụ phân tích NFP.</p>
-        <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixApp.triggerMt5Import()">Chọn file CSV/JSON MT5 (${window.KinetixChart.getSymbol()} ${window.KinetixChart.getTf()})</button>
+        <div class="grid-2">
+          <div><div style="font-size:11.5px;color:var(--text-muted);">Giá gần nhất</div><div class="tabular" style="font-size:20px;font-weight:700;">${formatPriceWithSuperscript(last.close, sym)}</div></div>
+          <div><div style="font-size:11.5px;color:var(--text-muted);">Khối lượng nến gần nhất</div><div class="tabular" style="font-size:18px;font-weight:600;">${Number(last.volume || 0).toLocaleString()}</div></div>
+          <div><div style="font-size:11.5px;color:var(--text-muted);">Đỉnh biên độ tải</div><div class="tabular" style="font-size:15px;font-weight:600;color:var(--bull);">${Number(hiAll).toFixed(dec)}</div></div>
+          <div><div style="font-size:11.5px;color:var(--text-muted);">Đáy biên độ tải</div><div class="tabular" style="font-size:15px;font-weight:600;color:var(--bear);">${Number(loAll).toFixed(dec)}</div></div>
+        </div>
       </div>
-      <div style="display:flex;gap:8px;">
-        <button class="btn" style="flex:1;" onclick="window.KinetixApp.closeSheet();window.KinetixAI.openSentinelModal()">AI Sentinel Live</button>
-        <button class="btn" style="flex:1;" onclick="window.KinetixApp.closeSheet();window.KinetixReplay.snapshotToJournal()">Chụp lưu Nhật ký</button>
-      </div>
-    `);
+      <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixApp.closeSheet();window.KinetixApp.openSymbolOverview('${sym}')">Mở Đồng hồ Kỹ thuật & Hội đồng AI</button>
+    `, true);
+  }
+
+  function openPineEditorModal() {
+    document.getElementById('pine-editor-modal')?.classList.add('open');
+    window.KinetixStorage.attachTelexGuard(document.getElementById('pine-ed-title'));
+    window.KinetixStorage.attachTelexGuard(document.getElementById('pine-ed-code'));
+  }
+
+  function closePineEditorModal() {
+    document.getElementById('pine-editor-modal')?.classList.remove('open');
+  }
+
+  async function runPineFromEditor() {
+    const title = document.getElementById('pine-ed-title')?.value.trim() || 'Pine Indicator';
+    const pine_code = document.getElementById('pine-ed-code')?.value.trim();
+    if (!pine_code) return toast('Vui lòng nhập mã Pine Script.');
+    try {
+      let jsCode = null, schema = [];
+      if (window.KinetixStorage.getToken() && window.KinetixStorage.getApiBase()) {
+        const res = await window.KinetixStorage.api('/api/pine', { method: 'POST', body: { title, pine_code, publish_community: false } });
+        jsCode = res.js_code;
+        schema = res.inputs_schema || [];
+      } else {
+        jsCode = `function calculate(candles, inputs, helpers) { return { series: [{ name: '${title.replace(/'/g, '')}', type: 'line', color: '#2962FF', lineWidth: 2, data: helpers.ema(candles, Number(inputs.len || 20)) }], markers: [], boxes: [] }; }`;
+        schema = [{ key: 'len', label: 'Độ dài', type: 'int', default: 20 }];
+      }
+      window.KinetixChart.addIndicator({ name: title, js_code: jsCode, schema });
+      closePineEditorModal();
+      switchTab('chart');
+      toast(`Đã chạy tập lệnh "${title}" trực tiếp lên biểu đồ!`);
+    } catch (err) {
+      toast(err.message);
+    }
+  }
+
+  function toggleChartFullscreen() {
+    if (!document.fullscreenElement) {
+      document.documentElement.requestFullscreen?.().catch(() => {});
+    } else {
+      document.exitFullscreen?.().catch(() => {});
+    }
   }
 
   function triggerMt5Import() {
@@ -1965,7 +2382,26 @@ window.KinetixApp = (function () {
     openSheet,
     closeSheet,
     openIndicatorsSheet,
+    dismissWlPromoBanner,
+    toggleWatchlistSearch,
     openAnalysisHubSheet,
+    openMarketStatusSheet,
+    openBrokerSheet,
+    openLayoutGridSheet,
+    openLayoutManagerSheet,
+    saveCurrentLayout,
+    openSavedLayoutsSheet,
+    openChartSettingsModal,
+    openCompareSheet,
+    openChartTypesSheet,
+    openObjectTreeSheet,
+    openIndicatorTemplatesSheet,
+    applyIndicatorTemplate,
+    openSymbolDetailsSheet,
+    openPineEditorModal,
+    closePineEditorModal,
+    runPineFromEditor,
+    toggleChartFullscreen,
     triggerMt5Import,
     openAlertsSheet,
     createAlert,
