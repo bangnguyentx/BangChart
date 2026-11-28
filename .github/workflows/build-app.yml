@@ -1,0 +1,229 @@
+name: Build Kinetix Terminal Android APK
+
+on:
+  push:
+    branches: [ main, master ]
+    tags: [ 'v*' ]
+  workflow_dispatch:
+    inputs:
+      version_name:
+        description: 'App Version Name (e.g., 1.0.0)'
+        required: false
+        default: '1.0.0'
+      version_code:
+        description: 'Android Version Code (integer)'
+        required: false
+        default: '100'
+
+permissions:
+  contents: write
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+          cache: 'npm'
+
+      - name: Setup Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Cache Gradle dependencies
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('package.json', 'capacitor.config.json') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Install NPM dependencies
+        run: npm install --no-audit --no-fund
+
+      - name: Resolve Version & Inject Runtime Config into www/index.html
+        env:
+          BACKEND_API_URL: ${{ secrets.BACKEND_API_URL }}
+          INPUT_VERSION_NAME: ${{ github.event.inputs.version_name }}
+          INPUT_VERSION_CODE: ${{ github.event.inputs.version_code }}
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          node -e '
+            const fs = require("fs");
+            const indexPath = "www/index.html";
+            if (!fs.existsSync(indexPath)) {
+              console.error("Missing www/index.html");
+              process.exit(1);
+            }
+            const verName = process.env.INPUT_VERSION_NAME || "1.0." + process.env.RUN_NUMBER;
+            const verCode = parseInt(process.env.INPUT_VERSION_CODE || String(100 + Number(process.env.RUN_NUMBER)), 10);
+            const apiUrl = (process.env.BACKEND_API_URL || "").replace(/\/+$/, "");
+
+            let html = fs.readFileSync(indexPath, "utf8");
+            const runtimeTag = `<script id="kinetix-runtime-config">window.__KINETIX_CONFIG__ = ${JSON.stringify({
+              API_URL: apiUrl,
+              VERSION_NAME: verName,
+              VERSION_CODE: verCode,
+              PLATFORM: "apk",
+              DEEP_LINK_SCHEME: "kinetix"
+            })};</script>`;
+
+            if (html.includes("id=\"kinetix-runtime-config\"")) {
+              html = html.replace(/<script id="kinetix-runtime-config">[\s\S]*?<\/script>/, runtimeTag);
+            } else {
+              html = html.replace("</head>", `  ${runtimeTag}\n</head>`);
+            }
+            fs.writeFileSync(indexPath, html, "utf8");
+
+            fs.appendFileSync(process.env.GITHUB_ENV, `APP_VERSION_NAME=${verName}\n`);
+            fs.appendFileSync(process.env.GITHUB_ENV, `APP_VERSION_CODE=${verCode}\n`);
+            console.log("Injected runtime config:", { verName, verCode, hasApiUrl: Boolean(apiUrl) });
+          '
+
+      - name: Verify www JS assets sync
+        run: |
+          for f in www/index.html www/app.css www/sw.js www/manifest.json www/js/app.js www/js/storage.js www/js/datafeed.js www/js/chart-engine.js www/js/drawings.js www/js/replay.js www/js/indicator-worker.js www/js/gauges.js www/js/ai-copilot.js www/js/admin-panel.js; do
+            if [ ! -f "$f" ]; then
+              echo "ERROR: Missing required frontend file: $f"
+              exit 1
+            fi
+          done
+          echo "All required www assets verified."
+
+      - name: Add Android platform & sync Capacitor 6
+        run: |
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+          npx cap sync android
+
+      - name: Patch AndroidManifest.xml (Deep Link kinetix://auth) & Gradle Mirror/Versioning
+        run: |
+          node -e '
+            const fs = require("fs");
+
+            // 1. Patch AndroidManifest.xml with Deep Link intent-filter for Chrome Custom Tabs OAuth
+            const manifestPath = "android/app/src/main/AndroidManifest.xml";
+            let manifest = fs.readFileSync(manifestPath, "utf8");
+            if (!manifest.includes("android:scheme=\"kinetix\"")) {
+              const deepLinkFilter = `
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="kinetix" android:host="auth" />
+            </intent-filter>`;
+              manifest = manifest.replace("</activity>", `${deepLinkFilter}\n        </activity>`);
+              fs.writeFileSync(manifestPath, manifest, "utf8");
+            }
+
+            // 2. Patch android/build.gradle to include Google Maven Central Mirror
+            const rootGradlePath = "android/build.gradle";
+            let rootGradle = fs.readFileSync(rootGradlePath, "utf8");
+            if (!rootGradle.includes("maven-central.storage-download.googleapis.com")) {
+              rootGradle = rootGradle.replace(
+                /mavenCentral\(\)/g,
+                `maven { url "https://maven-central.storage-download.googleapis.com/maven2/" }\n        mavenCentral()`
+              );
+              fs.writeFileSync(rootGradlePath, rootGradle, "utf8");
+            }
+
+            // 3. Patch android/app/build.gradle versionCode, versionName and optional signingConfig
+            const appGradlePath = "android/app/build.gradle";
+            let appGradle = fs.readFileSync(appGradlePath, "utf8");
+            appGradle = appGradle.replace(/versionCode\s+\d+/, `versionCode ${process.env.APP_VERSION_CODE}`);
+            appGradle = appGradle.replace(/versionName\s+"[^"]*"/, `versionName "${process.env.APP_VERSION_NAME}"`);
+            fs.writeFileSync(appGradlePath, appGradle, "utf8");
+          '
+
+      - name: Configure Keystore Signing (if GitHub Secrets provided)
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ] && [ -n "$KEY_PASSWORD" ]; then
+            echo "$KEYSTORE_BASE64" | base64 -d > android/app/release.keystore
+            cat <<EOF >> android/app/build.gradle
+
+          android {
+              signingConfigs {
+                  release {
+                      storeFile file("release.keystore")
+                      storePassword System.getenv("KEYSTORE_PASSWORD")
+                      keyAlias System.getenv("KEY_ALIAS")
+                      keyPassword System.getenv("KEY_PASSWORD")
+                  }
+              }
+              buildTypes {
+                  release {
+                      signingConfig signingConfigs.release
+                  }
+              }
+          }
+          EOF
+            echo "HAS_SIGNING=true" >> $GITHUB_ENV
+          else
+            echo "No signing secrets found; building debug APK as fallback."
+            echo "HAS_SIGNING=false" >> $GITHUB_ENV
+          fi
+
+      - name: Build Android APK (3x Retry with Low-Memory Gradle Flags)
+        env:
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          cd android
+          chmod +x gradlew
+          TASK="assembleDebug"
+          if [ "$HAS_SIGNING" = "true" ]; then
+            TASK="assembleRelease"
+          fi
+          for attempt in 1 2 3; do
+            echo "Gradle build attempt $attempt/3 ($TASK)..."
+            if ./gradlew $TASK --no-daemon --max-workers=2; then
+              echo "Gradle build succeeded on attempt $attempt."
+              exit 0
+            fi
+            echo "Attempt $attempt failed. Retrying in 10s..."
+            sleep 10
+          done
+          echo "Gradle build failed after 3 attempts."
+          exit 1
+
+      - name: Collect APK artifact
+        run: |
+          mkdir -p dist-apk
+          if [ "$HAS_SIGNING" = "true" ] && [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
+            cp android/app/build/outputs/apk/release/app-release.apk "dist-apk/KinetixTerminal-v${APP_VERSION_NAME}-release.apk"
+          else
+            cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/KinetixTerminal-v${APP_VERSION_NAME}-debug.apk"
+          fi
+          ls -lh dist-apk/
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: KinetixTerminal-APK-v${{ env.APP_VERSION_NAME }}
+          path: dist-apk/*.apk
+          retention-days: 30
+
+      - name: Publish GitHub Release on Tag Push
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist-apk/*.apk
+          generate_release_notes: true
