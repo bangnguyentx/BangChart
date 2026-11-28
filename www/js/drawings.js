@@ -420,21 +420,43 @@ window.KinetixDrawings = (function () {
     window.KinetixApp.closeSheet();
   }
 
+  function toggleFavBarVisibility(show) {
+    localStorage.setItem('kinetix_show_fav_pill', show ? '1' : '0');
+    document.getElementById('fav-draw-pill')?.classList.toggle('hidden', !show);
+  }
+
   function openDrawer() {
-    window.KinetixApp.openSheet('Bản vẽ & Công cụ (9 nhóm)', `
-      <div style="display:flex;gap:8px;margin-bottom:12px;">
-        <input id="draw-search-input" class="input" placeholder="Tìm công cụ vẽ (Tia ngang, Fib, OB, Long...)" oninput="window.KinetixDrawings.filterDrawer(this.value)">
+    const showFav = localStorage.getItem('kinetix_show_fav_pill') !== '0';
+    window.KinetixApp.openSheet('Bản vẽ', `
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <input id="draw-search-input" class="input" placeholder="Tìm kiếm công cụ vẽ (Tia ngang, Fib, OB, Elliott...)" oninput="window.KinetixDrawings.filterDrawer(this.value)">
         <button class="btn btn-bear btn-sm" onclick="window.KinetixDrawings.clearAllDrawings()">Xóa hết</button>
       </div>
       <div id="draw-groups-host"></div>
+      <div class="switch-row" style="margin-top:14px;border-top:1px solid var(--border-subtle);padding-top:12px;">
+        <span>★ Hiển thị mục yêu thích trên Biểu đồ</span>
+        <input type="checkbox" class="ios-switch" ${showFav ? 'checked' : ''} onchange="window.KinetixDrawings.toggleFavBarVisibility(this.checked)">
+      </div>
     `, true);
     const inp = document.getElementById('draw-search-input');
     if (inp) window.KinetixStorage.attachTelexGuard(inp);
     renderDrawerContent('');
   }
 
+  async function deleteDrawingById(id) {
+    drawings = drawings.filter(d => d.id !== id);
+    await window.KinetixStorage.idbSet('drawings', `${currentSym}_${currentTf}`, drawings);
+    if (window.KinetixStorage.getToken() && window.KinetixStorage.getApiBase()) {
+      window.KinetixStorage.api(`/api/sync/drawings/${id}`, { method: 'DELETE' }).catch(() => {});
+    }
+    render();
+  }
+
   return {
     init,
+    toggleFavBarVisibility,
+    deleteDrawingById,
+    getDrawings: () => drawings,
     resize,
     render,
     selectTool,
