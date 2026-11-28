@@ -1662,7 +1662,7 @@ body.hide-asset-logos .asset-logo {
 .grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
 .grid-3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
 @media (max-width: 640px) { .grid-3 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
-@media (max-width: 390px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
+@media (max-width: 600px) { .grid-2, .grid-3 { grid-template-columns: 1fr; } }
 
 .field { display: flex; flex-direction: column; gap: 6px; margin-bottom: 12px; min-width: 0; }
 .field label { font-size: 12px; color: var(--text-secondary); font-weight: 500; }
@@ -1726,7 +1726,7 @@ body.hide-asset-logos .asset-logo {
 #wheel-picker-overlay {
   position: fixed;
   inset: 0;
-  z-index: 95;
+  z-index: 165;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1746,9 +1746,9 @@ body.hide-asset-logos .asset-logo {
 body.no-wheel-zoom .wheel-item.selected { transform: none; }
 
 /* 2-Snap Bottom Sheet */
-#sheet-backdrop { position: fixed; inset: 0; z-index: 80; background: var(--bg-scrim); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-sheet) var(--ease-out); }
+#sheet-backdrop { position: fixed; inset: 0; z-index: 150; background: var(--bg-scrim); opacity: 0; visibility: hidden; pointer-events: none; transition: opacity var(--dur-sheet) var(--ease-out); }
 #sheet-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; }
-#bottom-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 85; max-width: 720px; margin: 0 auto; height: 86dvh; background: var(--bg-surface-1); border-top: 1px solid var(--border-strong); border-radius: var(--r-xl) var(--r-xl) 0 0; display: flex; flex-direction: column; transform: translateY(100%); visibility: hidden; pointer-events: none; transition: transform var(--dur-sheet) var(--ease-out), opacity var(--dur-sheet) var(--ease-out); }
+#bottom-sheet { position: fixed; left: 0; right: 0; bottom: 0; z-index: 155; max-width: 720px; margin: 0 auto; height: 86dvh; background: var(--bg-surface-1); border-top: 1px solid var(--border-strong); border-radius: var(--r-xl) var(--r-xl) 0 0; display: flex; flex-direction: column; transform: translateY(100%); visibility: hidden; pointer-events: none; transition: transform var(--dur-sheet) var(--ease-out), opacity var(--dur-sheet) var(--ease-out); }
 #bottom-sheet.open { visibility: visible; pointer-events: auto; transform: translateY(34dvh); }
 #bottom-sheet.open.snap-full { transform: translateY(0); }
 .sheet-handle-zone { padding: 10px 16px 6px; display: flex; flex-direction: column; align-items: center; cursor: grab; touch-action: none; }
@@ -1816,4 +1816,584 @@ mark.hl { background: var(--accent-soft); color: var(--text-primary); border-rad
   #bottom-sheet, #symbol-overview-overlay, #news-reader-overlay, #settings-overlay, #wheel-picker-overlay, .fullscreen-modal {
     transition: opacity 140ms ease !important;
   }
+}
+
+
+/* ============================================================================
+   V4 UPGRADES: EXACT TRADINGVIEW WATCHLIST (54367.jpg), CHART HUB (video_1),
+   VELA QUANT AI HERO & DRAWER (video_2), MULTI-MODEL AI ENSEMBLE & AURORA PLANS
+   ============================================================================ */
+
+/* Top Bar Ultra-Clean (Never truncates brand to "Kin...") */
+.brand-mark span {
+  font-size: clamp(14px, 3.8vw, 16px);
+  font-weight: 700;
+}
+@media (max-width: 440px) {
+  #top-bar { gap: 4px; padding: 0 10px; }
+  .brand-mark { gap: 6px; }
+  .user-avatar-chip { padding: 0 6px 0 3px; }
+  .user-pill-name { max-width: 58px; }
+}
+
+/* Watchlist Exact TradingView Mobile Styling (54367.jpg) */
+.tv-wl-header-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px clamp(12px, 3vw, 20px) 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.tv-wl-header-bar::-webkit-scrollbar { display: none; }
+
+.tv-wl-tab-pill {
+  height: 36px;
+  padding: 0 14px;
+  border-radius: var(--r-sm);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface-2);
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.tv-wl-tab-pill.active {
+  background: #23262F;
+  border-color: rgba(255, 255, 255, 0.14);
+}
+
+/* Cyber Monday Watchlist Banner (Exact match to 54367.jpg) */
+.tv-cyber-banner {
+  position: relative;
+  margin: 8px clamp(12px, 3vw, 20px) 12px;
+  border-radius: 14px;
+  padding: 16px 16px 18px;
+  overflow: hidden;
+  border: 1px solid rgba(34, 211, 238, 0.25);
+  background:
+    radial-gradient(circle at 80% 35%, rgba(20, 184, 166, 0.34), transparent 55%),
+    radial-gradient(circle at 25% 85%, rgba(37, 99, 235, 0.35), transparent 58%),
+    linear-gradient(135deg, #061319 0%, #071E24 52%, #08121A 100%);
+  background-size: cover;
+  background-position: center;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  cursor: pointer;
+}
+.tv-cyber-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  border: none;
+  background: rgba(0, 0, 0, 0.35);
+  color: rgba(255, 255, 255, 0.75);
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 3;
+}
+.tv-cyber-left {
+  position: relative;
+  z-index: 2;
+  min-width: 0;
+  flex: 1;
+}
+.tv-cyber-title {
+  font-size: 20px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+  background: linear-gradient(90deg, #38BDF8 0%, #5EEAD4 60%, #A7F3D0 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+  line-height: 1.15;
+}
+.tv-cyber-sub {
+  font-size: 13px;
+  color: rgba(240, 244, 250, 0.9);
+  margin: 4px 0 14px;
+}
+.tv-cyber-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 9px;
+  border: none;
+  background: linear-gradient(90deg, #6366F1 0%, #22D3EE 62%, #34D399 100%);
+  color: #041016;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tv-cyber-bigpct {
+  position: relative;
+  z-index: 2;
+  font-size: clamp(36px, 10vw, 48px);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  color: #FFFFFF;
+  line-height: 1;
+  padding-right: 10px;
+  text-shadow: 0 4px 24px rgba(34, 211, 238, 0.45);
+}
+
+/* Watchlist Rows — Exact TradingView 2-Column Stacked Typography (54367.jpg) */
+.tv-wl-group-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px clamp(14px, 3.2vw, 20px) 6px;
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+.tv-wl-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px clamp(14px, 3.2vw, 20px);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease-out);
+}
+.tv-wl-row:hover { background: var(--bg-surface-1); }
+.tv-wl-row:active { background: var(--bg-surface-2); }
+
+.tv-wl-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+.tv-wl-sym {
+  font-size: 15.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--text-primary);
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.tv-wl-status-dash {
+  width: 7px;
+  height: 2.5px;
+  border-radius: 2px;
+  background: var(--text-muted);
+  display: inline-block;
+}
+.tv-wl-desc {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.tv-wl-right {
+  text-align: right;
+  flex-shrink: 0;
+  font-family: var(--font-sans);
+  font-variant-numeric: tabular-nums;
+}
+.tv-wl-price {
+  font-size: 15.5px;
+  font-weight: 600;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+}
+.tv-wl-delta {
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-top: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+}
+.tv-wl-delta.up { color: var(--bull); }
+.tv-wl-delta.down { color: var(--bear); }
+
+.tv-add-symbol-footer {
+  display: flex;
+  justify-content: center;
+  padding: 18px 16px 28px;
+}
+.tv-add-symbol-pill {
+  height: 40px;
+  padding: 0 20px;
+  border-radius: var(--r-pill);
+  border: none;
+  background: #23262F;
+  color: var(--text-primary);
+  font-size: 14px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+/* Chart Header & Scale Buttons (Exact video_1.mp4) */
+.tv-chart-top-hud {
+  padding: 8px 12px 6px;
+  background: var(--bg-oled);
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+  flex-shrink: 0;
+}
+.tv-chart-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.tv-chart-title-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  cursor: pointer;
+}
+.tv-chart-price-line {
+  font-size: 12.5px;
+  font-weight: 500;
+  margin-top: 3px;
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.tv-ind-collapse-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 24px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(18, 21, 28, 0.84);
+  color: var(--text-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.chart-scale-btns {
+  position: absolute;
+  right: 8px;
+  bottom: 30px;
+  z-index: 14;
+  display: flex;
+  gap: 4px;
+}
+.scale-mini-btn {
+  width: 24px;
+  height: 22px;
+  border-radius: 4px;
+  border: 1px solid var(--border-subtle);
+  background: rgba(18, 21, 28, 0.85);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.scale-mini-btn.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #FFF;
+}
+
+/* Chart Quick AI Strip (video_2.mp4 00:27) */
+.chart-quick-ai-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 10px;
+  background: #0D0F14;
+  border-top: 1px solid var(--border-subtle);
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+/* TradingView Analysis Hub Grid (video_1.mp4 00:48) */
+.hub-grid-3 {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.hub-grid-2 {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin-bottom: 10px;
+}
+.hub-tile {
+  background: #1B1E26;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  padding: 12px 8px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  text-align: center;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color var(--dur-fast), transform 100ms var(--ease-press);
+}
+.hub-tile:active { transform: scale(0.97); background: #262B36; }
+.hub-broker-cta {
+  width: 100%;
+  padding: 14px;
+  border-radius: 12px;
+  border: 1px solid rgba(244, 63, 94, 0.55);
+  background: linear-gradient(135deg, rgba(244, 63, 94, 0.14), rgba(24, 24, 30, 0.92));
+  color: var(--text-primary);
+  font-size: 13.5px;
+  font-weight: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 14px;
+  cursor: pointer;
+}
+.hub-sec-lbl {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--text-muted);
+  margin: 10px 0 8px;
+  letter-spacing: 0.04em;
+}
+
+/* Vela Quant AI Clean Hero & Left Sidebar (Exact video_2.mp4) */
+.vq-topbar {
+  height: 50px;
+  padding: 0 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-shrink: 0;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.05);
+}
+.vq-sym-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--r-pill);
+  background: var(--bg-surface-2);
+  border: 1px solid var(--border-subtle);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.vq-hero-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 20px 16px;
+  max-width: 560px;
+  width: 100%;
+  margin: 0 auto;
+  gap: 16px;
+}
+.vq-hero-greeting {
+  font-size: clamp(24px, 6.5vw, 30px);
+  font-weight: 700;
+  letter-spacing: -0.025em;
+  text-align: center;
+  line-height: 1.22;
+  color: var(--white-solid);
+  margin: 0;
+}
+.vq-composer-card {
+  width: 100%;
+  background: #14171F;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  padding: 12px 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.vq-composer-top {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.vq-composer-top textarea {
+  flex: 1;
+  min-width: 0;
+  background: transparent;
+  border: none;
+  color: var(--text-primary);
+  font-size: 14.5px;
+  line-height: 1.45;
+  resize: none;
+  outline: none;
+  min-height: 28px;
+  max-height: 120px;
+}
+.vq-tab-chip {
+  padding: 2px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface-3);
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.vq-composer-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.vq-model-pill {
+  height: 30px;
+  padding: 0 10px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: var(--bg-surface-3);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+}
+.vq-send-circle {
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  border: none;
+  background: var(--white-solid);
+  color: #05070B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+.vq-try-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 16px;
+  border-radius: var(--r-pill);
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: #12151C;
+  color: var(--text-secondary);
+  font-size: 13px;
+  cursor: pointer;
+}
+.vq-try-pill strong { color: var(--text-primary); }
+.vq-recent-card {
+  width: 100%;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  background: #0D1016;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* AI Left Slide-Over Drawer (video_2.mp4 00:10) */
+#ai-drawer-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  background: rgba(0, 0, 0, 0.65);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 220ms var(--ease-out);
+}
+#ai-drawer-backdrop.open { opacity: 1; visibility: visible; pointer-events: auto; }
+#ai-left-drawer {
+  position: fixed;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: min(305px, 84vw);
+  z-index: 135;
+  background: #0D0F14;
+  border-right: 1px solid var(--border-strong);
+  display: flex;
+  flex-direction: column;
+  padding: calc(14px + var(--safe-top)) 14px calc(14px + var(--safe-bottom));
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 260ms var(--ease-out);
+}
+#ai-left-drawer.open { transform: translateX(0); visibility: visible; pointer-events: auto; }
+
+/* AI Multi-Model Ensemble Gauge Banner */
+.ai-ensemble-banner {
+  background: linear-gradient(135deg, rgba(41, 98, 255, 0.14), rgba(16, 185, 129, 0.1));
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-md);
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ai-ens-badge {
+  display: inline-block;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(34, 211, 238, 0.2);
+  color: var(--promo-cyan);
+  font-size: 10px;
+  font-weight: 700;
+  margin-left: 4px;
+}
+
+/* Pine Editor Modal (video_1.mp4 03:26) */
+#pine-editor-modal { z-index: 145; }
+.pine-code-area {
+  flex: 1;
+  width: 100%;
+  background: #090B0F;
+  color: #E2E8F0;
+  border: none;
+  padding: 14px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+  resize: none;
+  outline: none;
 }
