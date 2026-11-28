@@ -1,0 +1,19 @@
+name = "kinetix-terminal-api"
+main = "worker.js"
+compatibility_date = "2026-01-01"
+compatibility_flags = ["nodejs_compat"]
+
+[[d1_databases]]
+binding = "DB"
+database_name = "kinetix_terminal_db"
+database_id = "2a20d225-4552-491e-86af-cf4179319ff9"
+
+[vars]
+FRONTEND_URL = "https://your-project.pages.dev"
+SUPER_ADMIN_EMAIL = "ngbangw18@gmail.com"
+APP_NAME = "Kinetix Terminal"
+
+# Secrets (set via Cloudflare Dashboard -> Worker -> Settings -> Variables & Secrets, OR `wrangler secret put`):
+# - JWT_SECRET (required: random 64-char hex string)
+# Note: Google OAuth, SePay/Casso Bank & Webhook Secret, GAS Mail URL, AI Keys, and Telegram Bot
+# can all be configured live inside the Super Admin Panel (saved securely in D1 app_settings).
