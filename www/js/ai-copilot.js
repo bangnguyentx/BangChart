@@ -56,7 +56,7 @@ window.KinetixAI = (function () {
     if (!list) return;
     const div = document.createElement('div');
     div.className = `ai-msg ${role}`;
-    const safeText = window.KinetixStorage.escapeHtml(content);
+    const safeText = (role === 'assistant' && window.KinetixUI) ? window.KinetixUI.renderMarkdown(content) : window.KinetixStorage.escapeHtml(content);
     let extraHtml = '';
 
     if (meta.generated_indicator) {
