@@ -127,9 +127,9 @@ const DEFAULT_SETTINGS = {
   promo: {
     enabled: true,
     title: 'Cyber Monday',
-    subtitle: 'Ưu đãi đặc biệt dành cho Trader — Nâng cấp sức mạnh biểu đồ & Quant AI',
+    subtitle: 'Giảm giá lên tới 80%.',
     cta_text: 'Khám phá các ưu đãi',
-    badge_text: 'Lên tới 70%',
+    badge_text: '-80%',
     theme_accent: '#00E5FF',
     theme_secondary: '#10B981',
     banner_bg_media_id: '',
@@ -174,8 +174,127 @@ const DEFAULT_SETTINGS = {
   },
   market: {
     twelvedata_api_key: ''
+  },
+  ai_ensemble: {
+    enabled: true,
+    model_ids: []
   }
 };
+
+const TRADINGVIEW_STYLE_PLANS = [
+  {
+    id: 'essential',
+    slug: 'essential',
+    name: 'Essential',
+    description: 'Khởi đầu giao dịch chuyên nghiệp, sạch quảng cáo và mở khóa AI Copilot.',
+    badge_text: 'Giảm 30%',
+    rank: 1,
+    accent_color: '#38BDF8',
+    sort_order: 1,
+    prices: [
+      { label: 'Hàng tháng', days: 30, price_vnd: 249000, original_price_vnd: 359000 },
+      { label: 'Hàng năm', days: 365, price_vnd: 2090000, original_price_vnd: 4308000 }
+    ],
+    features: {
+      charts_per_tab: 2, saved_layouts: 5, historical_bars: '10K', parallel_connections: 10,
+      max_indicators: 5, max_alerts: 20, technical_alerts: 20, watchlist_alerts: 0,
+      multiple_watchlists: '5', max_devices: 2, daily_ai_limit: 50, allowed_models: ['*'],
+      allow_replay: true, allow_paper_trading: true, allow_ai: true, allow_ai_indicator_gen: true,
+      allow_sentinel: false, allow_pinescript: true, allow_pine_publish: true, allow_nfp_analyzer: false,
+      allow_news: true, allow_training_profiles: true, allow_journal: true, allow_telegram_alerts: true,
+      no_ads: true, volume_profile: true, custom_timeframes: true, second_intervals: false,
+      custom_second_intervals: false, range_bars: false, data_export: false, non_standard_charts: false,
+      formula_charts: false, multi_condition_alerts: false, time_price_opportunity: false,
+      volume_footprint: false, volume_candles: false, auto_chart_patterns: false,
+      unlimited_alerts: false, invite_only_scripts: false, tick_intervals: false,
+      pro_market_data: false, priority_support: false
+    }
+  },
+  {
+    id: 'plus',
+    slug: 'plus',
+    name: 'Plus',
+    description: 'Mở rộng đa khung, AI Sentinel theo dõi liên tục & biểu đồ nâng cao.',
+    badge_text: 'Giảm 40%',
+    rank: 2,
+    accent_color: '#10B981',
+    sort_order: 2,
+    prices: [
+      { label: 'Hàng tháng', days: 30, price_vnd: 449000, original_price_vnd: 749000 },
+      { label: 'Hàng năm', days: 365, price_vnd: 3790000, original_price_vnd: 8988000 }
+    ],
+    features: {
+      charts_per_tab: 4, saved_layouts: 10, historical_bars: '10K', parallel_connections: 20,
+      max_indicators: 10, max_alerts: 100, technical_alerts: 100, watchlist_alerts: 1,
+      multiple_watchlists: '10', max_devices: 3, daily_ai_limit: 120, allowed_models: ['*'],
+      allow_replay: true, allow_paper_trading: true, allow_ai: true, allow_ai_indicator_gen: true,
+      allow_sentinel: true, allow_pinescript: true, allow_pine_publish: true, allow_nfp_analyzer: true,
+      allow_news: true, allow_training_profiles: true, allow_journal: true, allow_telegram_alerts: true,
+      no_ads: true, volume_profile: true, custom_timeframes: true, second_intervals: false,
+      custom_second_intervals: false, range_bars: true, data_export: true, non_standard_charts: true,
+      formula_charts: true, multi_condition_alerts: true, time_price_opportunity: false,
+      volume_footprint: false, volume_candles: true, auto_chart_patterns: false,
+      unlimited_alerts: false, invite_only_scripts: false, tick_intervals: false,
+      pro_market_data: false, priority_support: false
+    }
+  },
+  {
+    id: 'premium',
+    slug: 'premium',
+    name: 'Premium',
+    description: 'Sức mạnh tối đa: 8 biểu đồ, 25 chỉ báo, 20K thanh, AI Ensemble & NFP Pro.',
+    badge_text: '-80%',
+    rank: 3,
+    accent_color: '#18D8F8',
+    sort_order: 3,
+    prices: [
+      { label: 'Hàng tháng', days: 30, price_vnd: 799000, original_price_vnd: 1649000 },
+      { label: 'Hàng năm', days: 365, price_vnd: 5890000, original_price_vnd: 19788000 }
+    ],
+    features: {
+      charts_per_tab: 8, saved_layouts: '∞', historical_bars: '20K', parallel_connections: 50,
+      max_indicators: 25, max_alerts: 400, technical_alerts: 400, watchlist_alerts: 2,
+      multiple_watchlists: '∞', max_devices: 5, daily_ai_limit: 300, allowed_models: ['*'],
+      allow_replay: true, allow_paper_trading: true, allow_ai: true, allow_ai_indicator_gen: true,
+      allow_sentinel: true, allow_pinescript: true, allow_pine_publish: true, allow_nfp_analyzer: true,
+      allow_news: true, allow_training_profiles: true, allow_journal: true, allow_telegram_alerts: true,
+      no_ads: true, volume_profile: true, custom_timeframes: true, second_intervals: true,
+      custom_second_intervals: true, range_bars: true, data_export: true, non_standard_charts: true,
+      formula_charts: true, multi_condition_alerts: true, time_price_opportunity: true,
+      volume_footprint: true, volume_candles: true, auto_chart_patterns: true,
+      unlimited_alerts: true, invite_only_scripts: true, tick_intervals: false,
+      pro_market_data: true, priority_support: true
+    }
+  },
+  {
+    id: 'ultimate',
+    slug: 'ultimate',
+    name: 'Ultimate',
+    description: 'Đẳng cấp quỹ giao dịch: 16 biểu đồ, 50 chỉ báo, 40K thanh & toàn quyền AI.',
+    badge_text: 'Lên tới 80%',
+    rank: 4,
+    accent_color: '#F59E0B',
+    sort_order: 4,
+    prices: [
+      { label: 'Hàng tháng', days: 30, price_vnd: 1490000, original_price_vnd: 3990000 },
+      { label: 'Hàng năm', days: 365, price_vnd: 9590000, original_price_vnd: 47880000 }
+    ],
+    features: {
+      charts_per_tab: 16, saved_layouts: '∞', historical_bars: '40K', parallel_connections: 100,
+      max_indicators: 50, max_alerts: 1000, technical_alerts: 1000, watchlist_alerts: 10,
+      multiple_watchlists: '∞', max_devices: 10, daily_ai_limit: 1000, allowed_models: ['*'],
+      allow_replay: true, allow_paper_trading: true, allow_ai: true, allow_ai_indicator_gen: true,
+      allow_sentinel: true, allow_pinescript: true, allow_pine_publish: true, allow_nfp_analyzer: true,
+      allow_news: true, allow_training_profiles: true, allow_journal: true, allow_telegram_alerts: true,
+      no_ads: true, volume_profile: true, custom_timeframes: true, second_intervals: true,
+      custom_second_intervals: true, range_bars: true, data_export: true, non_standard_charts: true,
+      formula_charts: true, multi_condition_alerts: true, time_price_opportunity: true,
+      volume_footprint: true, volume_candles: true, auto_chart_patterns: true,
+      unlimited_alerts: true, invite_only_scripts: true, tick_intervals: true,
+      pro_market_data: true, priority_support: true
+    }
+  }
+];
 
 async function ensureSchema(db, env) {
   if (schemaBootstrapped) return;
@@ -534,6 +653,16 @@ async function ensureSchema(db, env) {
       `INSERT INTO plans (id, slug, name, description, badge_text, rank, is_default, is_active, prices_json, features_json, accent_color, sort_order, created_at, updated_at)
        VALUES ('free', 'free', 'Gói Mặc Định (Thường)', 'Cấu hình quyền mặc định cho mọi tài khoản thường. Admin có thể bật/tắt mọi tính năng.', 'FREE', 0, 1, 1, '[]', ?, '#787B86', 0, ?, ?)`
     ).bind(JSON.stringify(FREE_PRESET_OPEN_5A), now, now).run();
+  }
+
+  const paidCount = await db.prepare(`SELECT COUNT(*) AS c FROM plans WHERE is_default = 0`).first();
+  if (!paidCount || paidCount.c === 0) {
+    for (const pl of TRADINGVIEW_STYLE_PLANS) {
+      await db.prepare(
+        `INSERT OR IGNORE INTO plans (id, slug, name, description, badge_text, rank, is_default, is_active, prices_json, features_json, accent_color, sort_order, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?)`
+      ).bind(pl.id, pl.slug, pl.name, pl.description, pl.badge_text, pl.rank, JSON.stringify(pl.prices), JSON.stringify(pl.features), pl.accent_color, pl.sort_order, now, now).run();
+    }
   }
 
   // Seed default empty app_settings sections
@@ -1670,7 +1799,11 @@ export default {
             days: Number(settings.trial.days || 0)
           },
           plans,
-          models: modelsRows.results || []
+          models: modelsRows.results || [],
+          ai_ensemble: {
+            enabled: settings.ai_ensemble?.enabled !== false,
+            model_count: Array.isArray(settings.ai_ensemble?.model_ids) ? settings.ai_ensemble.model_ids.length : 0
+          }
         });
       }
 
@@ -2565,6 +2698,104 @@ export default {
         return jsonResponse(request, { ok: true });
       }
 
+      if (path === '/api/ai/technical-ensemble' && method === 'POST') {
+        if (user.ai_banned && !isAdminUser(user)) {
+          return errResponse(request, 'Quyền sử dụng AI đang tạm dừng.', 403, 'AI_BANNED');
+        }
+        const b = await readJsonBody(request);
+        const sym = String(b.symbol || 'XAUUSD').toUpperCase();
+        const tf = String(b.timeframe || '1h');
+        const ensCfg = settings.ai_ensemble || { enabled: true, model_ids: [] };
+        let selectedIds = Array.isArray(ensCfg.model_ids) ? ensCfg.model_ids.filter(Boolean) : [];
+
+        let modelRows = [];
+        if (selectedIds.length) {
+          const allActive = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC`).all();
+          modelRows = (allActive.results || []).filter(m => selectedIds.includes(m.id) || selectedIds.includes(m.model_id));
+        }
+        if (modelRows.length < 2) {
+          const fallbackActive = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC LIMIT 4`).all();
+          modelRows = fallbackActive.results || [];
+        }
+        if (!modelRows.length) {
+          return errResponse(request, 'Chưa có mô hình AI nào trong Admin → API & Model để chạy Hội đồng phân tích.', 503, 'NO_MODELS');
+        }
+
+        const sysPrompt = `Bạn là chuyên gia phân tích kỹ thuật định lượng. Dựa trên dữ liệu OHLCV và chỉ báo được cung cấp cho ${sym} khung ${tf}, hãy đánh giá xác suất MUA / TRUNG LẬP / BÁN theo phần trăm (tổng mỗi nhóm đúng bằng 100).
+CHỈ TRẢ VỀ ĐÚNG 1 ĐỐI TƯỢNG JSON THUẦN (không markdown, không giải thích thừa):
+{
+  "overall": {"buy": 60, "neutral": 20, "sell": 20},
+  "oscillators": {"buy": 50, "neutral": 30, "sell": 20},
+  "moving_averages": {"buy": 70, "neutral": 10, "sell": 20},
+  "bias": "Mua mạnh|Mua|Trung lập|Bán|Bán mạnh",
+  "reason": "1 câu nhận định ngắn gọn tiếng Việt <= 22 từ"
+}`;
+        const userPayload = `Mã: ${sym} | Khung: ${tf}
+Thống kê chỉ báo cục bộ: ${JSON.stringify(b.local_technicals || {}).slice(0, 1400)}
+20 nến gần nhất: ${JSON.stringify(b.recent_candles || []).slice(0, 2000)}`;
+
+        const results = await Promise.all(modelRows.map(async (m) => {
+          const r = await callConfiguredLlm(env.DB, m, [
+            { role: 'system', content: sysPrompt },
+            { role: 'user', content: userPayload }
+          ], { fast_mode: true, max_tokens: 450 });
+          if (!r.ok) return { ok: false, model: m.display_name, error: r.error };
+          const match = String(r.content || '').match(/\{[\s\S]*\}/);
+          const parsed = safeJsonParse(match ? match[0] : r.content, null);
+          if (!parsed || !parsed.overall) return { ok: false, model: m.display_name, error: 'Invalid JSON' };
+
+          const norm = (grp) => {
+            const buy = Math.max(0, Number(grp?.buy || 0));
+            const neu = Math.max(0, Number(grp?.neutral || 0));
+            const sell = Math.max(0, Number(grp?.sell || 0));
+            const total = buy + neu + sell || 100;
+            return {
+              buy: Number(((buy / total) * 100).toFixed(1)),
+              neutral: Number(((neu / total) * 100).toFixed(1)),
+              sell: Number(((sell / total) * 100).toFixed(1))
+            };
+          };
+          return {
+            ok: true,
+            model_id: m.id,
+            model_name: m.display_name,
+            overall: norm(parsed.overall),
+            oscillators: norm(parsed.oscillators || parsed.overall),
+            moving_averages: norm(parsed.moving_averages || parsed.overall),
+            bias: String(parsed.bias || ''),
+            reason: String(parsed.reason || '').slice(0, 180)
+          };
+        }));
+
+        const valid = results.filter(r => r.ok);
+        if (!valid.length) {
+          return errResponse(request, 'Các mô hình AI trong Hội đồng hiện không phản hồi. Kiểm tra lại API Key trong Admin.', 502, 'ENSEMBLE_FAILED');
+        }
+
+        const avgGroup = (key) => {
+          const n = valid.length;
+          const buy = Number((valid.reduce((s, v) => s + v[key].buy, 0) / n).toFixed(1));
+          const neutral = Number((valid.reduce((s, v) => s + v[key].neutral, 0) / n).toFixed(1));
+          const sell = Number((valid.reduce((s, v) => s + v[key].sell, 0) / n).toFixed(1));
+          const score = Number(((buy - sell) / 100).toFixed(3));
+          return { buy, neutral, sell, score };
+        };
+
+        return jsonResponse(request, {
+          ok: true,
+          symbol: sym,
+          timeframe: tf,
+          models_used: valid.length,
+          models_requested: modelRows.length,
+          aggregated: {
+            summary: avgGroup('overall'),
+            oscillators: avgGroup('oscillators'),
+            moving_averages: avgGroup('moving_averages')
+          },
+          votes: valid
+        });
+      }
+
       if ((path === '/api/ai/chat' || path === '/api/macro/analyze') && method === 'POST') {
         const isMacro = path === '/api/macro/analyze';
         const b = await readJsonBody(request);
@@ -3035,6 +3266,18 @@ ${modeDirective}${profileContext}${newsContext}${chartContext}`;
             Number(b.sort_order ?? 10), now, now
           ).run();
           return jsonResponse(request, { ok: true, id }, 201);
+        }
+
+        if (path === '/api/admin/plans/seed-tv-presets' && method === 'POST') {
+          const now = Date.now();
+          for (const pl of TRADINGVIEW_STYLE_PLANS) {
+            await env.DB.prepare(
+              `INSERT INTO plans (id, slug, name, description, badge_text, rank, is_default, is_active, prices_json, features_json, accent_color, sort_order, created_at, updated_at)
+               VALUES (?, ?, ?, ?, ?, ?, 0, 1, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(id) DO UPDATE SET name = excluded.name, description = excluded.description, badge_text = excluded.badge_text, rank = excluded.rank, prices_json = excluded.prices_json, features_json = excluded.features_json, accent_color = excluded.accent_color, sort_order = excluded.sort_order, updated_at = excluded.updated_at`
+            ).bind(pl.id, pl.slug, pl.name, pl.description, pl.badge_text, pl.rank, JSON.stringify(pl.prices), JSON.stringify(pl.features), pl.accent_color, pl.sort_order, now, now).run();
+          }
+          return jsonResponse(request, { ok: true, message: 'Đã nạp đầy đủ bộ 4 gói chuẩn TradingView (Essential, Plus, Premium, Ultimate).' });
         }
 
         if (path === '/api/admin/plans/free-preset' && method === 'POST') {
