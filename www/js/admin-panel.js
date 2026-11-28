@@ -305,7 +305,8 @@ window.KinetixAdmin = (function () {
         <div style="display:flex;gap:8px;flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="window.KinetixAdmin.applyFreePreset('open_5a')">Preset 5A: Mở rộng</button>
           <button class="btn btn-bear" onclick="window.KinetixAdmin.applyFreePreset('strict_5c')">Preset 5C: Khóa chặt</button>
-          <button class="btn" onclick="window.KinetixAdmin.openPlanEditor(null)">+ Tạo Gói mới (Essential / Plus / Premium / Ultimate...)</button>
+          <button class="btn btn-bull" onclick="window.KinetixAdmin.seedTradingViewPlans()">+ Nạp bộ 4 gói chuẩn TradingView</button>
+          <button class="btn" onclick="window.KinetixAdmin.openPlanEditor(null)">+ Tạo Gói mới tùy chỉnh</button>
           <button class="btn btn-sm" onclick="window.KinetixAdmin.close();window.KinetixApp.openPricingModal()">Xem trước Trang So sánh Gói</button>
         </div>
       </div>
@@ -348,6 +349,16 @@ window.KinetixAdmin = (function () {
     await window.KinetixStorage.api('/api/admin/plans/free-preset', { method: 'POST', body: { preset } });
     window.KinetixApp.toast(`Đã áp dụng Preset ${preset === 'strict_5c' ? '5C Khóa chặt' : '5A Mở rộng'} cho Gói Thường.`);
     loadTab('plans');
+  }
+
+  async function seedTradingViewPlans() {
+    try {
+      const res = await window.KinetixStorage.api('/api/admin/plans/seed-tv-presets', { method: 'POST', body: {} });
+      window.KinetixApp.toast(res.message || 'Đã nạp bộ 4 gói chuẩn TradingView!');
+      loadTab('plans');
+    } catch (err) {
+      window.KinetixApp.toast(err.message);
+    }
   }
 
   function openPlanEditor(planId) {
@@ -546,7 +557,36 @@ window.KinetixAdmin = (function () {
           </tbody>
         </table>
       </div>
+
+      <div class="card">
+        <div class="card-title">Hội đồng AI Phân tích Đồng hồ Kỹ thuật (Chọn 2–N Model)</div>
+        <p style="font-size:12px;color:var(--text-secondary);margin:0 0 10px;">
+          Khi người dùng xem mục <strong>Kỹ thuật</strong> (Tổng kết / Dao động / Trung bình trượt), hệ thống sẽ gọi song song tất cả các Model bạn chọn bên dưới rồi <strong>tổng toàn bộ % chia trung bình</strong> để quay kim đồng hồ.
+        </p>
+        ${models.length ? models.map(m => `
+          <div class="switch-row">
+            <div><strong>${window.KinetixStorage.escapeHtml(m.display_name)}</strong> <small class="mono" style="color:var(--text-muted);">${window.KinetixStorage.escapeHtml(m.model_id)}</small></div>
+            <input type="checkbox" class="ios-switch" data-ens-model="${m.id}" ${ensIds.includes(m.id) ? 'checked' : ''}>
+          </div>
+        `).join('') : '<p style="font-size:12px;color:var(--text-muted);">Hãy thêm tối thiểu 2 Model ở bảng trên trước.</p>'}
+        <button class="btn btn-primary" style="margin-top:12px;" onclick="window.KinetixAdmin.saveEnsembleModels()">Lưu Hội đồng AI (2–N Model)</button>
+      </div>
     `;
+  }
+
+  async function saveEnsembleModels() {
+    const picked = [];
+    document.querySelectorAll('[data-ens-model]').forEach(el => {
+      if (el.checked) picked.push(el.dataset.ensModel);
+    });
+    if (picked.length < 2) {
+      return window.KinetixApp.toast('Vui lòng chọn ít nhất 2 Model để chạy tính năng Hội đồng AI chia trung bình %!');
+    }
+    await window.KinetixStorage.api('/api/admin/settings', {
+      method: 'PUT',
+      body: { ai_ensemble: { enabled: true, model_ids: picked } }
+    });
+    window.KinetixApp.toast(`Đã lưu Hội đồng AI gồm ${picked.length} Model!`);
   }
 
   async function createVoucher() {
@@ -569,12 +609,14 @@ window.KinetixAdmin = (function () {
 
   // TAB 5: API PROVIDERS & MODELS
   async function renderModelsTab(body) {
-    const [pRes, mRes] = await Promise.all([
+    const [pRes, mRes, sRes] = await Promise.all([
       window.KinetixStorage.api('/api/admin/providers'),
-      window.KinetixStorage.api('/api/admin/models')
+      window.KinetixStorage.api('/api/admin/models'),
+      window.KinetixStorage.api('/api/admin/settings')
     ]);
     const providers = pRes.providers || [];
     const models = mRes.models || [];
+    const ensIds = Array.isArray(sRes.settings?.ai_ensemble?.model_ids) ? sRes.settings.ai_ensemble.model_ids : [];
     body.innerHTML = `
       <div class="card">
         <div class="card-title">Thêm Nguồn API AI (Key Pool xoay vòng tự động)</div>
@@ -986,9 +1028,9 @@ window.KinetixAdmin = (function () {
   return {
     open, close, switchTab, reloadCurrentTab, copyText,
     savePaymentSettings, testVietQr, uploadPromoBg, savePromoAndTrial,
-    applyFreePreset, openPlanEditor, uploadPlanBg, savePlanEditor, deletePlan,
+    applyFreePreset, seedTradingViewPlans, openPlanEditor, uploadPlanBg, savePlanEditor, deletePlan,
     createVoucher, deleteVoucher,
-    saveProvider, scanProviderModels, deleteProvider, saveModel, deleteModel,
+    saveProvider, scanProviderModels, deleteProvider, saveModel, deleteModel, saveEnsembleModels,
     userAction, savePineMode, moderatePine, addMacroEvent, deleteMacroEvent,
     resolveSecurity, saveAdminBackendUrl, saveSystemSettings, testEmail, exportBackup
   };
