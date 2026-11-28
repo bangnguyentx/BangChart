@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kinetix-terminal-v1.0.0';
+const CACHE_NAME = 'kinetix-terminal-v3.0.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -6,6 +6,7 @@ const CORE_ASSETS = [
   './manifest.json',
   './logo.png',
   './js/storage.js',
+  './js/ui-kit.js',
   './js/datafeed.js',
   './js/chart-engine.js',
   './js/drawings.js',
