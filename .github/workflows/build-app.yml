@@ -9,11 +9,11 @@ on:
       version_name:
         description: 'App Version Name (e.g., 1.0.0)'
         required: false
-        default: '0.0.6'
+        default: '0.0.7'
       version_code:
         description: 'Android Version Code (integer)'
         required: false
-        default: '6'
+        default: '7'
 
 permissions:
   contents: write
@@ -65,7 +65,7 @@ jobs:
               console.error("Missing www/index.html");
               process.exit(1);
             }
-            const verName = process.env.INPUT_VERSION_NAME || "0.0." + (5 + Number(process.env.RUN_NUMBER));
+            const verName = process.env.INPUT_VERSION_NAME || "0.0." + (6 + Number(process.env.RUN_NUMBER));
             const verCode = parseInt(process.env.INPUT_VERSION_CODE || String(100 + Number(process.env.RUN_NUMBER)), 10);
             const apiUrl = (process.env.BACKEND_API_URL || "").replace(/\/+$/, "");
 
