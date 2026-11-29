@@ -39,7 +39,17 @@ window.KinetixUI = (function () {
     NDX: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#0097C7"/><text x="18" y="22" text-anchor="middle" fill="#FFF" font-size="11.5" font-weight="800" font-family="sans-serif">100</text></svg>`,
     SPX: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#E11D48"/><text x="18" y="22" text-anchor="middle" fill="#FFF" font-size="11.5" font-weight="800" font-family="sans-serif">500</text></svg>`,
     DJI: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#2563EB"/><text x="18" y="22" text-anchor="middle" fill="#FFF" font-size="12" font-weight="800" font-family="sans-serif">30</text></svg>`,
-    DXY: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#0F766E"/><text x="18" y="22" text-anchor="middle" fill="#FFF" font-size="11" font-weight="800" font-family="sans-serif">DXY</text></svg>`
+    DXY: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#0F766E"/><text x="18" y="22" text-anchor="middle" fill="#FFF" font-size="11" font-weight="800" font-family="sans-serif">DXY</text></svg>`,
+    TON: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#0098EA"/><path d="M11 13.5c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2 0 .4-.1.8-.3 1.1L18.9 25c-.4.7-1.4.7-1.8 0l-5.8-10.4c-.2-.3-.3-.7-.3-1.1zm7 .5v8.2l4.4-7.8c.1-.2 0-.4-.2-.4H18zm-1.6 0h-3.6c-.2 0-.3.2-.2.4l3.8 6.8V14z" fill="#FFF"/></svg>`,
+    TRX: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#EF0027"/><path d="M9.5 11.2l16.8 2.9-8.8 13.6-8-16.5zm2.9 2.2l5 10.2 5.4-8.4-10.4-1.8z" fill="#FFF"/></svg>`,
+    ADA: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#0033AD"/><circle cx="18" cy="18" r="3" fill="#FFF"/><circle cx="18" cy="11" r="1.5" fill="#FFF"/><circle cx="18" cy="25" r="1.5" fill="#FFF"/><circle cx="11.8" cy="14.5" r="1.5" fill="#FFF"/><circle cx="24.2" cy="14.5" r="1.5" fill="#FFF"/><circle cx="11.8" cy="21.5" r="1.5" fill="#FFF"/><circle cx="24.2" cy="21.5" r="1.5" fill="#FFF"/></svg>`,
+    AVAX: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#E84142"/><path d="M18 9.5L9.8 24h4.5l3.7-6.5 3.7 6.5h4.5L18 9.5zm-1.6 10.6h3.2l-1.6-2.9-1.6 2.9z" fill="#FFF"/></svg>`,
+    LINK: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#2A5ADA"/><polygon points="18,8.5 26,13.2 26,22.8 18,27.5 10,22.8 10,13.2" fill="none" stroke="#FFF" stroke-width="3"/></svg>`,
+    SUI: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#4DA2FF"/><path d="M18 9c-3.8 5-6.5 8.5-6.5 12a6.5 6.5 0 0 0 13 0c0-3.5-2.7-7-6.5-12z" fill="#FFF"/></svg>`,
+    TSLA: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#CC0000"/><path d="M10 12.5c2.6-1.2 5.4-1.6 8-1.6s5.4.4 8 1.6l-1 1.8c-1.8-.7-3.6-1-5.2-1L18 15.5l-1.8-2.2c-1.6 0-3.4.3-5.2 1l-1-1.8zm6.4 3.4h3.2L18 26.5l-1.6-10.6z" fill="#FFF"/></svg>`,
+    NVDA: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#76B900"/><text x="18" y="21.5" text-anchor="middle" fill="#FFF" font-size="10.5" font-weight="800" font-family="sans-serif">NVDA</text></svg>`,
+    AAPL: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#1D1F24"/><text x="18" y="21.5" text-anchor="middle" fill="#FFF" font-size="10.5" font-weight="800" font-family="sans-serif">AAPL</text></svg>`,
+    MSFT: `<svg viewBox="0 0 36 36"><circle cx="18" cy="18" r="18" fill="#0F172A"/><rect x="10.5" y="10.5" width="6.8" height="6.8" fill="#F25022"/><rect x="18.7" y="10.5" width="6.8" height="6.8" fill="#7FBA00"/><rect x="10.5" y="18.7" width="6.8" height="6.8" fill="#00A4EF"/><rect x="18.7" y="18.7" width="6.8" height="6.8" fill="#FFB900"/></svg>`
   };
 
   function getAssetLogoHtml(symbolRaw, size = 34) {
@@ -68,7 +78,10 @@ window.KinetixUI = (function () {
       return `<span class="asset-logo" style="width:${size}px;height:${size}px;">${SINGLE_LOGOS.DXY}</span>`;
     }
     // Crypto single symbols
-    for (const coin of ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE']) {
+    if (SINGLE_LOGOS[sym]) {
+      return `<span class="asset-logo" style="width:${size}px;height:${size}px;">${SINGLE_LOGOS[sym]}</span>`;
+    }
+    for (const coin of ['BTC', 'ETH', 'SOL', 'BNB', 'XRP', 'DOGE', 'TON', 'TRX', 'ADA', 'AVAX', 'LINK', 'SUI']) {
       if (sym.startsWith(coin)) {
         return `<span class="asset-logo" style="width:${size}px;height:${size}px;">${SINGLE_LOGOS[coin]}</span>`;
       }
@@ -99,37 +112,177 @@ window.KinetixUI = (function () {
   // 2. SYMBOL SEARCH CATALOG (For instant recognition when adding symbols)
   // --------------------------------------------------------------------------
   const SYMBOL_CATALOG = [
+    // Metals & Commodities
     { symbol: 'XAUUSD', desc: 'Vàng giao ngay / Đô la Mỹ (Gold)', group: 'Ngoại hối & Kim loại', tags: 'gold vang xau kim loai' },
     { symbol: 'XAGUSD', desc: 'Bạc giao ngay / Đô la Mỹ (Silver)', group: 'Ngoại hối & Kim loại', tags: 'silver bac xag' },
+    { symbol: 'XPTUSD', desc: 'Bạch kim / Đô la Mỹ (Platinum)', group: 'Ngoại hối & Kim loại', tags: 'platinum bach kim xpt' },
     { symbol: 'USOIL', desc: 'Dầu thô WTI Crude Oil', group: 'Ngoại hối & Kim loại', tags: 'dau oil wti crude' },
-    { symbol: 'BTCUSDT', desc: 'Bitcoin / TetherUS (Binance)', group: 'Tiền điện tử', tags: 'bitcoin btc crypto coin' },
-    { symbol: 'ETHUSDT', desc: 'Ethereum / TetherUS (Binance)', group: 'Tiền điện tử', tags: 'ethereum eth crypto coin' },
-    { symbol: 'SOLUSDT', desc: 'Solana / TetherUS (Binance)', group: 'Tiền điện tử', tags: 'solana sol crypto coin' },
-    { symbol: 'BNBUSDT', desc: 'BNB / TetherUS (Binance)', group: 'Tiền điện tử', tags: 'bnb binance coin' },
+    { symbol: 'UKOIL', desc: 'Dầu thô Brent Crude Oil', group: 'Ngoại hối & Kim loại', tags: 'dau oil brent' },
+    { symbol: 'NGAS', desc: 'Khí đốt tự nhiên (Natural Gas)', group: 'Ngoại hối & Kim loại', tags: 'gas khi dot natural' },
+
+    // Crypto (Wide A-Z coverage including TON, TRX, TAO, TIA, TURBO, TWT...)
+    { symbol: 'BTCUSDT', desc: 'Bitcoin / TetherUS', group: 'Tiền điện tử', tags: 'bitcoin btc crypto coin' },
+    { symbol: 'ETHUSDT', desc: 'Ethereum / TetherUS', group: 'Tiền điện tử', tags: 'ethereum eth crypto coin' },
+    { symbol: 'SOLUSDT', desc: 'Solana / TetherUS', group: 'Tiền điện tử', tags: 'solana sol crypto coin' },
+    { symbol: 'BNBUSDT', desc: 'BNB / TetherUS', group: 'Tiền điện tử', tags: 'bnb binance coin' },
     { symbol: 'XRPUSDT', desc: 'Ripple XRP / TetherUS', group: 'Tiền điện tử', tags: 'xrp ripple coin' },
+    { symbol: 'TONUSDT', desc: 'Toncoin / TetherUS', group: 'Tiền điện tử', tags: 'ton toncoin telegram crypto' },
+    { symbol: 'TRXUSDT', desc: 'TRON / TetherUS', group: 'Tiền điện tử', tags: 'tron trx crypto' },
+    { symbol: 'TAOUSDT', desc: 'Bittensor TAO / TetherUS', group: 'Tiền điện tử', tags: 'tao bittensor ai crypto' },
+    { symbol: 'TIAUSDT', desc: 'Celestia TIA / TetherUS', group: 'Tiền điện tử', tags: 'tia celestia crypto' },
+    { symbol: 'THETAUSDT', desc: 'Theta Network / TetherUS', group: 'Tiền điện tử', tags: 'theta crypto' },
+    { symbol: 'TURBOUSDT', desc: 'Turbo / TetherUS', group: 'Tiền điện tử', tags: 'turbo meme crypto' },
+    { symbol: 'TWTUSDT', desc: 'Trust Wallet Token / TetherUS', group: 'Tiền điện tử', tags: 'twt trust wallet crypto' },
     { symbol: 'DOGEUSDT', desc: 'Dogecoin / TetherUS', group: 'Tiền điện tử', tags: 'doge dogecoin meme' },
-    { symbol: 'EURUSD', desc: 'Euro / Đô la Mỹ', group: 'Ngoại hối & Kim loại', tags: 'euro eur usd forex' },
+    { symbol: 'ADAUSDT', desc: 'Cardano ADA / TetherUS', group: 'Tiền điện tử', tags: 'cardano ada crypto' },
+    { symbol: 'AVAXUSDT', desc: 'Avalanche AVAX / TetherUS', group: 'Tiền điện tử', tags: 'avalanche avax crypto' },
+    { symbol: 'LINKUSDT', desc: 'Chainlink LINK / TetherUS', group: 'Tiền điện tử', tags: 'chainlink link crypto' },
+    { symbol: 'SUIUSDT', desc: 'Sui Network / TetherUS', group: 'Tiền điện tử', tags: 'sui crypto' },
+    { symbol: 'NEARUSDT', desc: 'NEAR Protocol / TetherUS', group: 'Tiền điện tử', tags: 'near ai crypto' },
+    { symbol: 'APTUSDT', desc: 'Aptos / TetherUS', group: 'Tiền điện tử', tags: 'aptos apt crypto' },
+    { symbol: 'ARBUSDT', desc: 'Arbitrum / TetherUS', group: 'Tiền điện tử', tags: 'arbitrum arb crypto' },
+    { symbol: 'OPUSDT', desc: 'Optimism / TetherUS', group: 'Tiền điện tử', tags: 'optimism op crypto' },
+    { symbol: 'DOTUSDT', desc: 'Polkadot / TetherUS', group: 'Tiền điện tử', tags: 'polkadot dot crypto' },
+    { symbol: 'LTCUSDT', desc: 'Litecoin / TetherUS', group: 'Tiền điện tử', tags: 'litecoin ltc crypto' },
+    { symbol: 'PEPEUSDT', desc: 'Pepe / TetherUS', group: 'Tiền điện tử', tags: 'pepe meme crypto' },
+    { symbol: 'SHIBUSDT', desc: 'Shiba Inu / TetherUS', group: 'Tiền điện tử', tags: 'shib shiba meme' },
+    { symbol: 'UNIUSDT', desc: 'Uniswap / TetherUS', group: 'Tiền điện tử', tags: 'uniswap uni defi' },
+    { symbol: 'AAVEUSDT', desc: 'Aave / TetherUS', group: 'Tiền điện tử', tags: 'aave defi crypto' },
+    { symbol: 'INJUSDT', desc: 'Injective / TetherUS', group: 'Tiền điện tử', tags: 'injective inj crypto' },
+    { symbol: 'FETUSDT', desc: 'Artificial Superintelligence / TetherUS', group: 'Tiền điện tử', tags: 'fet ai crypto' },
+    { symbol: 'RENDERUSDT', desc: 'Render / TetherUS', group: 'Tiền điện tử', tags: 'render rndr ai crypto' },
+    { symbol: 'WLDUSDT', desc: 'Worldcoin / TetherUS', group: 'Tiền điện tử', tags: 'worldcoin wld ai crypto' },
+    { symbol: 'FILUSDT', desc: 'Filecoin / TetherUS', group: 'Tiền điện tử', tags: 'filecoin fil crypto' },
+    { symbol: 'ATOMUSDT', desc: 'Cosmos / TetherUS', group: 'Tiền điện tử', tags: 'cosmos atom crypto' },
+
+    // Forex Majors & Crosses
+    { symbol: 'EURUSD', desc: 'Euro / Đô la Mỹ', group: 'Ngoại hối & Kim loại', tags: 'euro eur usd eu forex' },
     { symbol: 'GBPUSD', desc: 'Bảng Anh / Đô la Mỹ', group: 'Ngoại hối & Kim loại', tags: 'bang anh gbp usd gu forex' },
     { symbol: 'USDJPY', desc: 'Đô la Mỹ / Yên Nhật', group: 'Ngoại hối & Kim loại', tags: 'yen nhat jpy uj usd forex' },
-    { symbol: 'AUDUSD', desc: 'Đô la Úc / Đô la Mỹ', group: 'Ngoại hối & Kim loại', tags: 'aud uc usd forex' },
-    { symbol: 'USDCAD', desc: 'Đô la Mỹ / Đô la Canada', group: 'Ngoại hối & Kim loại', tags: 'cad canada usd forex' },
-    { symbol: 'USDCHF', desc: 'Đô la Mỹ / Franc Thụy Sĩ', group: 'Ngoại hối & Kim loại', tags: 'chf thuy si usd forex' },
+    { symbol: 'AUDUSD', desc: 'Đô la Úc / Đô la Mỹ', group: 'Ngoại hối & Kim loại', tags: 'aud uc usd au forex' },
+    { symbol: 'USDCAD', desc: 'Đô la Mỹ / Đô la Canada', group: 'Ngoại hối & Kim loại', tags: 'cad canada usd ucad forex' },
+    { symbol: 'USDCHF', desc: 'Đô la Mỹ / Franc Thụy Sĩ', group: 'Ngoại hối & Kim loại', tags: 'chf thuy si usd uchf forex' },
+    { symbol: 'NZDUSD', desc: 'Đô la New Zealand / Đô la Mỹ', group: 'Ngoại hối & Kim loại', tags: 'nzd nu usd forex' },
     { symbol: 'EURJPY', desc: 'Euro / Yên Nhật', group: 'Ngoại hối & Kim loại', tags: 'ej eur jpy forex' },
     { symbol: 'GBPJPY', desc: 'Bảng Anh / Yên Nhật', group: 'Ngoại hối & Kim loại', tags: 'gj gbp jpy forex' },
+    { symbol: 'EURGBP', desc: 'Euro / Bảng Anh', group: 'Ngoại hối & Kim loại', tags: 'eg eur gbp forex' },
+    { symbol: 'AUDJPY', desc: 'Đô la Úc / Yên Nhật', group: 'Ngoại hối & Kim loại', tags: 'aj aud jpy forex' },
+    { symbol: 'CADJPY', desc: 'Đô la Canada / Yên Nhật', group: 'Ngoại hối & Kim loại', tags: 'cj cad jpy forex' },
+    { symbol: 'CHFJPY', desc: 'Franc Thụy Sĩ / Yên Nhật', group: 'Ngoại hối & Kim loại', tags: 'chf jpy forex' },
+    { symbol: 'EURAUD', desc: 'Euro / Đô la Úc', group: 'Ngoại hối & Kim loại', tags: 'ea eur aud forex' },
+    { symbol: 'GBPAUD', desc: 'Bảng Anh / Đô la Úc', group: 'Ngoại hối & Kim loại', tags: 'ga gbp aud forex' },
+    { symbol: 'USDTRY', desc: 'Đô la Mỹ / Lira Thổ Nhĩ Kỳ', group: 'Ngoại hối & Kim loại', tags: 'try tho nhi ky lira usd forex' },
+    { symbol: 'USDVND', desc: 'Đô la Mỹ / Việt Nam Đồng', group: 'Ngoại hối & Kim loại', tags: 'vnd viet nam dong usd forex' },
+
+    // Global Indices & Futures
     { symbol: 'NQ1!', desc: 'E-mini Nasdaq 100 Futures', group: 'Hợp đồng Tương lai', tags: 'nasdaq us100 ustec ndx nq1' },
     { symbol: 'SPX500', desc: 'S&P 500 Index', group: 'Hợp đồng Tương lai', tags: 'sp500 spx es1 us500' },
     { symbol: 'US30', desc: 'Dow Jones Industrial 30', group: 'Hợp đồng Tương lai', tags: 'dow jones us30 dji ym1' },
-    { symbol: 'DXY', desc: 'US Dollar Currency Index', group: 'Hợp đồng Tương lai', tags: 'dxy dollar index usd' }
+    { symbol: 'DXY', desc: 'US Dollar Currency Index', group: 'Hợp đồng Tương lai', tags: 'dxy dollar index usd' },
+    { symbol: 'DE40', desc: 'DAX 40 Đức (Germany 40)', group: 'Hợp đồng Tương lai', tags: 'dax de40 ger40 duc' },
+    { symbol: 'UK100', desc: 'FTSE 100 Anh', group: 'Hợp đồng Tương lai', tags: 'ftse uk100 anh' },
+    { symbol: 'JP225', desc: 'Nikkei 225 Nhật Bản', group: 'Hợp đồng Tương lai', tags: 'nikkei jp225 nhat' },
+    { symbol: 'VIX', desc: 'CBOE Volatility Index', group: 'Hợp đồng Tương lai', tags: 'vix bien dong' },
+
+    // Top US Stocks & ETFs (Rich in T and popular tickers!)
+    { symbol: 'TSLA', desc: 'Tesla, Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'tesla tsla elon musk xe dien' },
+    { symbol: 'TSM', desc: 'Taiwan Semiconductor TSMC (NYSE)', group: 'Cổ phiếu & ETF', tags: 'tsmc tsm chip ban dan' },
+    { symbol: 'T', desc: 'AT&T Inc. (NYSE)', group: 'Cổ phiếu & ETF', tags: 'att t vien thong' },
+    { symbol: 'TMUS', desc: 'T-Mobile US, Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'tmobile tmus vien thong' },
+    { symbol: 'TGT', desc: 'Target Corporation (NYSE)', group: 'Cổ phiếu & ETF', tags: 'target tgt ban le' },
+    { symbol: 'TXN', desc: 'Texas Instruments (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'texas txn chip' },
+    { symbol: 'TQQQ', desc: 'ProShares UltraPro QQQ 3x (ETF)', group: 'Cổ phiếu & ETF', tags: 'tqqq nasdaq etf 3x' },
+    { symbol: 'TLT', desc: 'iShares 20+ Year Treasury Bond ETF', group: 'Cổ phiếu & ETF', tags: 'tlt trai phieu bond etf' },
+    { symbol: 'TWLO', desc: 'Twilio Inc. (NYSE)', group: 'Cổ phiếu & ETF', tags: 'twilio twlo cloud' },
+    { symbol: 'TTD', desc: 'The Trade Desk, Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'trade desk ttd' },
+    { symbol: 'AAPL', desc: 'Apple Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'apple aapl iphone' },
+    { symbol: 'NVDA', desc: 'NVIDIA Corporation (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'nvidia nvda ai gpu chip' },
+    { symbol: 'MSFT', desc: 'Microsoft Corporation (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'microsoft msft windows ai' },
+    { symbol: 'GOOGL', desc: 'Alphabet Inc. Google (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'google googl alphabet ai' },
+    { symbol: 'AMZN', desc: 'Amazon.com, Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'amazon amzn aws' },
+    { symbol: 'META', desc: 'Meta Platforms, Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'meta facebook instagram' },
+    { symbol: 'AMD', desc: 'Advanced Micro Devices (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'amd chip gpu cpu' },
+    { symbol: 'NFLX', desc: 'Netflix, Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'netflix nflx phim' },
+    { symbol: 'INTC', desc: 'Intel Corporation (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'intel intc chip' },
+    { symbol: 'PLTR', desc: 'Palantir Technologies (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'palantir pltr ai' },
+    { symbol: 'COIN', desc: 'Coinbase Global, Inc. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'coinbase coin crypto' },
+    { symbol: 'MSTR', desc: 'MicroStrategy Incorporated (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'microstrategy mstr bitcoin' },
+    { symbol: 'SPY', desc: 'SPDR S&P 500 ETF Trust', group: 'Cổ phiếu & ETF', tags: 'spy sp500 etf' },
+    { symbol: 'QQQ', desc: 'Invesco QQQ Trust (Nasdaq 100 ETF)', group: 'Cổ phiếu & ETF', tags: 'qqq nasdaq etf' },
+    { symbol: 'GLD', desc: 'SPDR Gold Shares ETF', group: 'Cổ phiếu & ETF', tags: 'gld gold vang etf' },
+    { symbol: 'BABA', desc: 'Alibaba Group Holding (NYSE)', group: 'Cổ phiếu & ETF', tags: 'alibaba baba trung quoc' },
+    { symbol: 'DIS', desc: 'The Walt Disney Company (NYSE)', group: 'Cổ phiếu & ETF', tags: 'disney dis' },
+    { symbol: 'KO', desc: 'The Coca-Cola Company (NYSE)', group: 'Cổ phiếu & ETF', tags: 'coca cola ko' },
+    { symbol: 'JPM', desc: 'JPMorgan Chase & Co. (NYSE)', group: 'Cổ phiếu & ETF', tags: 'jpmorgan jpm bank' },
+    { symbol: 'V', desc: 'Visa Inc. (NYSE)', group: 'Cổ phiếu & ETF', tags: 'visa v thanh toan' },
+    { symbol: 'MA', desc: 'Mastercard Incorporated (NYSE)', group: 'Cổ phiếu & ETF', tags: 'mastercard ma' },
+    { symbol: 'UBER', desc: 'Uber Technologies, Inc. (NYSE)', group: 'Cổ phiếu & ETF', tags: 'uber' },
+    { symbol: 'SHOP', desc: 'Shopify Inc. (NYSE)', group: 'Cổ phiếu & ETF', tags: 'shopify shop' },
+    { symbol: 'VFS', desc: 'VinFast Auto Ltd. (NASDAQ)', group: 'Cổ phiếu & ETF', tags: 'vinfast vfs viet nam xe dien' }
   ];
 
   function searchCatalog(query) {
     const q = String(query || '').trim().toLowerCase();
-    if (!q) return SYMBOL_CATALOG.slice(0, 12);
-    return SYMBOL_CATALOG.filter(item =>
-      item.symbol.toLowerCase().includes(q) ||
-      item.desc.toLowerCase().includes(q) ||
-      item.tags.includes(q)
-    );
+    if (!q) return SYMBOL_CATALOG.slice(0, 16);
+    const scored = [];
+    for (const item of SYMBOL_CATALOG) {
+      const sym = item.symbol.toLowerCase();
+      const desc = item.desc.toLowerCase();
+      const tags = item.tags.toLowerCase();
+      let score = 0;
+      if (sym === q) score = 100;
+      else if (sym.startsWith(q)) score = 80;
+      else if (desc.startsWith(q)) score = 60;
+      else if (sym.includes(q)) score = 45;
+      else if (desc.includes(q) || tags.includes(q)) score = 25;
+      if (score > 0) scored.push({ item, score });
+    }
+    scored.sort((a, b) => b.score - a.score || a.item.symbol.localeCompare(b.item.symbol));
+    return scored.slice(0, 24).map(x => x.item);
+  }
+
+  function stripDiacriticsLower(str) {
+    return String(str || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase().replace(/[^a-z0-9]/g, '');
+  }
+
+  function validateStrongPassword(password, name = '', email = '') {
+    const pwd = String(password || '');
+    if (pwd.length < 6) return { ok: false, score: 1, label: 'Quá ngắn', error: 'Mật khẩu tối thiểu 6 ký tự.' };
+    const low = pwd.toLowerCase();
+    const weakSet = new Set([
+      '123456','1234567','12345678','123456789','1234567890','654321','000000','111111','222222',
+      '333333','444444','555555','666666','777777','888888','999999','abcdef','abc123','qwerty',
+      'qwerty123','password','pass123','admin123','112233','121212','123123','012345'
+    ]);
+    if (weakSet.has(low)) return { ok: false, score: 1, label: 'Quá dễ đoán', error: 'Tránh mật khẩu phổ biến như 123456, 000000, qwerty...' };
+    if (/^(.)\1+$/.test(pwd)) return { ok: false, score: 1, label: 'Quá yếu', error: 'Không được lặp lại cùng một ký tự (VD: 000000, aaaaaa).' };
+    let isAsc = true, isDesc = true;
+    for (let i = 1; i < low.length; i++) {
+      if (low.charCodeAt(i) !== low.charCodeAt(i - 1) + 1) isAsc = false;
+      if (low.charCodeAt(i) !== low.charCodeAt(i - 1) - 1) isDesc = false;
+    }
+    if (isAsc || isDesc) return { ok: false, score: 1, label: 'Quá yếu', error: 'Không dùng dãy ký tự liên tiếp (VD: 123456, abcdef).' };
+
+    const normPwd = stripDiacriticsLower(pwd);
+    const tokens = String(name || '').split(/\s+/).map(stripDiacriticsLower).filter(t => t.length >= 2);
+    const emailLocal = stripDiacriticsLower(String(email || '').split('@')[0] || '');
+    const fullName = stripDiacriticsLower(name);
+    for (const pw of [...new Set([...tokens, fullName, emailLocal].filter(x => x.length >= 3))]) {
+      if (normPwd === pw || new RegExp(`^${pw}\d{1,6}$`).test(normPwd) || new RegExp(`^\d{1,6}${pw}$`).test(normPwd)) {
+        return { ok: false, score: 1, label: 'Dễ đoán theo tên', error: 'Tránh đặt mật khẩu kiểu Tên1234 hoặc Email + số đơn giản.' };
+      }
+    }
+
+    let score = 2;
+    if (pwd.length >= 8) score++;
+    if (/[A-Z]/.test(pwd) && /[a-z]/.test(pwd)) score++;
+    if (/\d/.test(pwd) && /[^A-Za-z0-9]/.test(pwd)) score++;
+    return {
+      ok: true,
+      score: Math.min(4, score),
+      label: score >= 4 ? 'Rất mạnh' : score === 3 ? 'Mạnh' : 'Đạt chuẩn',
+      error: ''
+    };
   }
 
   // --------------------------------------------------------------------------
@@ -204,7 +357,7 @@ window.KinetixUI = (function () {
           <ul>
             <li>Cung cấp, duy trì và đồng bộ hóa không gian biểu đồ đa thiết bị (Điện thoại, iPad, Máy tính).</li>
             <li>Xác thực đăng nhập an toàn (PBKDF2-SHA256, JWT có kiểm soát phiên mật khẩu, Google OAuth 2.0).</li>
-            <li>Xử lý đơn hàng thanh toán VietQR tự động, lưu lịch sử giao dịch ví và kích hoạt gói dịch vụ đúng thứ hạng chống hạ cấp ngược.</li>
+            <li>Xử lý đơn hàng Thanh toán tự động 24/24, lưu lịch sử giao dịch ví và kích hoạt gói dịch vụ đúng thứ hạng chống hạ cấp ngược.</li>
             <li>Gửi email đặt lại mật khẩu (OTP 6 số & liên kết bảo mật) hoặc gửi cảnh báo giao dịch về Telegram Bot do chính bạn cấu hình.</li>
           </ul>
 
@@ -274,10 +427,10 @@ window.KinetixUI = (function () {
         <h3>4. Chỉ báo Tự code, Pine Script & Môi trường Sandbox</h3>
         <p>Mọi mã nguồn chỉ báo do bạn tải lên hoặc do Quant AI sinh ra đều được thực thi trong môi trường Web Worker cô lập (khóa quyền truy cập mạng, DOM và phiên đăng nhập) kèm cơ chế tự ngắt an toàn nếu vượt quá giới hạn thời gian xử lý. Bạn giữ nguyên quyền sở hữu trí tuệ đối với mã nguồn và tài liệu phương pháp giao dịch (RAG) do chính bạn tạo ra.</p>
 
-        <h3>5. Thanh toán VietQR, Gói Dịch vụ & Cơ chế Chống Hạ cấp Ngược</h3>
+        <h3>5. Thanh toán tự động 24/24, Gói Dịch vụ & Cơ chế Chống Hạ cấp Ngược</h3>
         <ul>
           <li>Các gói nâng cấp và bảng quyền lợi chi tiết được quản trị viên thiết lập linh hoạt và công khai minh bạch trước khi bạn xác nhận thanh toán.</li>
-          <li>Đơn hàng tạo mã VietQR được khóa giá khuyến mãi trong thời gian quy định (mặc định 15 phút). Sau khi chuyển khoản đúng số tiền và đúng mã nội dung, hệ thống tự động đối soát qua cổng SePay/Casso trong 3–5 giây.</li>
+          <li>Đơn hàng Thanh toán tự động 24/24 được khóa giá khuyến mãi trong thời gian quy định (mặc định 15 phút). Sau khi chuyển khoản đúng số tiền và đúng mã nội dung, hệ thống tự động đối soát và kích hoạt tức thì 24/24 trong 3–5 giây.</li>
           <li><strong>Bảo vệ quyền lợi gói cao (Anti-Downgrade):</strong> Nếu bạn đang sử dụng gói có thứ hạng cao hơn còn hạn và mua thêm gói thấp hơn, hệ thống sẽ không hạ cấp gói hiện tại mà tự động xếp gói mới vào hàng chờ để kích hoạt nối tiếp ngay khi gói cao hết hạn.</li>
           <li>Số dư ví nạp vào dùng để gia hạn/mua gói dịch vụ trên nền tảng và không quy đổi ngược thành tiền mặt, trừ trường hợp lỗi kỹ thuật kép được Quản trị viên xác minh.</li>
         </ul>
@@ -339,6 +492,7 @@ window.KinetixUI = (function () {
     COMPARISON_ROWS,
     getLegalDocHtml,
     renderMarkdown,
-    copyCodeBlock
+    copyCodeBlock,
+    validateStrongPassword
   };
 })();
