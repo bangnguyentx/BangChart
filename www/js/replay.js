@@ -159,8 +159,14 @@ window.KinetixReplay = (function () {
     const snap = window.KinetixChart.takeSnapshotDataUrl();
     const sym = window.KinetixChart.getSymbol();
     const tf = window.KinetixChart.getTf();
-    const note = prompt(`Ghi chú kịch bản Nhật ký cho ${sym} (${tf}):`, 'Setup cấu trúc + thanh khoản') || '';
-    if (!note) return;
+    const dlg = await window.KinetixApp.showDialog({
+      title: `Lưu Nhật ký Trade (${sym} · ${tf})`,
+      message: 'Ghi chú kịch bản, lý do vào lệnh và tâm lý giao dịch:',
+      inputDefault: 'Setup cấu trúc + thanh khoản',
+      confirmText: 'Lưu Nhật ký'
+    });
+    if (!dlg || !dlg.confirmed || !dlg.value) return;
+    const note = dlg.value;
 
     let mediaId = null;
     if (snap && window.KinetixStorage.getToken() && window.KinetixStorage.getApiBase()) {
