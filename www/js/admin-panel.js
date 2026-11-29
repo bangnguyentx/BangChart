@@ -707,6 +707,7 @@ window.KinetixAdmin = (function () {
     const providers = pRes.providers || [];
     const models = mRes.models || [];
     const ensIds = Array.isArray(sRes.settings?.ai_ensemble?.model_ids) ? sRes.settings.ai_ensemble.model_ids : [];
+    const quickCfg = sRes.settings?.ai_quick_models || { sol_model: 'gpt-6.2-sol', astra_model: 'gpt-6.2-astra' };
 
     body.innerHTML = `
       <div class="card">
@@ -781,7 +782,35 @@ window.KinetixAdmin = (function () {
         `).join('') : '<p style="font-size:12px;color:var(--text-muted);">Hãy thêm tối thiểu 2 Model ở bảng trên trước.</p>'}
         <button class="btn btn-primary" style="margin-top:12px;" onclick="window.KinetixAdmin.saveEnsembleModels()">Lưu Hội đồng AI (2–N Model)</button>
       </div>
+
+      <div class="card">
+        <div class="card-title">Định tuyến Model cho các Nút Phân tích nhanh AI (Sol / Astra)</div>
+        <p style="font-size:12px;color:var(--text-secondary);margin:0 0 10px;">
+          Khi người dùng bấm các nút <strong>Hỏi Quant AI</strong> (từ Tin tức, Biểu đồ, NFP/Macro, Viết chỉ báo, Sentinel), hệ thống tự dùng đúng 2 model này.
+        </p>
+        <div class="grid-2">
+          <div class="field">
+            <label>Model Phân tích nhanh (Mặc định: GPT 6.2 Sol)</label>
+            <input id="adm-qm-sol" class="input mono" value="${window.KinetixStorage.escapeHtml(quickCfg.sol_model || 'gpt-6.2-sol')}" placeholder="gpt-6.2-sol">
+          </div>
+          <div class="field">
+            <label>Model Phân tích chuyên sâu / NFP / Chỉ báo (Mặc định: GPT 6.2 Astra)</label>
+            <input id="adm-qm-astra" class="input mono" value="${window.KinetixStorage.escapeHtml(quickCfg.astra_model || 'gpt-6.2-astra')}" placeholder="gpt-6.2-astra">
+          </div>
+        </div>
+        <button class="btn btn-primary" onclick="window.KinetixAdmin.saveQuickAnalysisModels()">Lưu cấu hình Sol / Astra</button>
+      </div>
     `;
+  }
+
+  async function saveQuickAnalysisModels() {
+    const sol_model = document.getElementById('adm-qm-sol')?.value.trim() || 'gpt-6.2-sol';
+    const astra_model = document.getElementById('adm-qm-astra')?.value.trim() || 'gpt-6.2-astra';
+    await window.KinetixStorage.api('/api/admin/settings', {
+      method: 'PUT',
+      body: { ai_quick_models: { sol_model, astra_model } }
+    });
+    window.KinetixApp.toast(`Đã lưu định tuyến AI nhanh: ${sol_model} / ${astra_model}`);
   }
 
   async function saveEnsembleModels() {
@@ -1155,7 +1184,7 @@ window.KinetixAdmin = (function () {
         <div class="card-title">Mục Tải Ứng Dụng (Android APK) hiển thị trong Menu</div>
         <div class="grid-2">
           <div class="field"><label>Link tải trực tiếp file .APK (GitHub Releases...)</label><input id="sys-apk-url" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_download_url || '')}" placeholder="https://github.com/.../releases/latest/download/app.apk"></div>
-          <div class="field"><label>Phiên bản APK hiển thị</label><input id="sys-apk-ver" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_version || '0.0.6')}"></div>
+          <div class="field"><label>Phiên bản APK hiển thị</label><input id="sys-apk-ver" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_version || '0.0.7')}"></div>
         </div>
         <div class="field"><label>Ghi chú phiên bản (Changelog)</label><input id="sys-apk-note" class="input" value="${window.KinetixStorage.escapeHtml(g.apk_changelog || '')}"></div>
       </div>
@@ -1217,7 +1246,7 @@ window.KinetixAdmin = (function () {
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px;">
         <button class="btn btn-primary" onclick="window.KinetixAdmin.saveSystemSettings()">Lưu toàn bộ Cài đặt Hệ thống</button>
-        <button class="btn" onclick="window.KinetixAdmin.exportBackup, restoreBackup, openPasswordResetsAudit()">Tải Backup JSON</button>
+        <button class="btn" onclick="window.KinetixAdmin.exportBackup()">Tải Backup JSON</button>
         <input type="file" id="adm-restore-file" accept=".json" class="hidden" onchange="window.KinetixAdmin.restoreBackup(this)">
         <button class="btn" onclick="document.getElementById('adm-restore-file').click()">Khôi phục Backup JSON</button>
         <button class="btn" onclick="window.KinetixAdmin.openPasswordResetsAudit()">Nhật ký Quên MK</button>
@@ -1254,7 +1283,7 @@ window.KinetixAdmin = (function () {
           announcement_cta_url: document.getElementById('sys-ann-url').value.trim(),
           require_email_verification: document.getElementById('sys-req-otp').checked,
           apk_download_url: document.getElementById('sys-apk-url').value.trim(),
-          apk_version: document.getElementById('sys-apk-ver').value.trim() || '0.0.6',
+          apk_version: document.getElementById('sys-apk-ver').value.trim() || '0.0.7',
           apk_changelog: document.getElementById('sys-apk-note').value.trim(),
           maintenance_mode: document.getElementById('sys-maint').checked,
           maintenance_message: document.getElementById('sys-maint-msg').value.trim()
@@ -1296,7 +1325,7 @@ window.KinetixAdmin = (function () {
     }
   }
 
-  async function exportBackup, restoreBackup, openPasswordResetsAudit() {
+  async function exportBackup() {
     const data = await window.KinetixStorage.api('/api/admin/backup');
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1355,7 +1384,7 @@ window.KinetixAdmin = (function () {
     savePaymentSettings, testVietQr, uploadPromoBg, savePromoAndTrial,
     applyFreePreset, seedTradingViewPlans, openPlanEditor, updateAutoPricePreview, uploadPlanBg, savePlanEditor, deletePlan,
     createVoucher, deleteVoucher,
-    saveProvider, scanProviderModels, deleteProvider, saveModel, deleteModel, saveEnsembleModels,
+    saveProvider, scanProviderModels, deleteProvider, saveModel, deleteModel, saveEnsembleModels, saveQuickAnalysisModels,
     searchUsers, userAction, confirmAssignPlan, uploadSharedMt5, savePineMode, moderatePine, addMacroEvent, deleteMacroEvent,
     resolveSecurity, saveAdminBackendUrl, saveSystemSettings, testEmail, exportBackup, restoreBackup, openPasswordResetsAudit
   };
