@@ -635,13 +635,19 @@ window.KinetixApp = (function () {
     });
 
     if (tab === 'chart') {
-      window.KinetixChart.init();
-      if (!window.KinetixChart.getAllCandles().length) {
-        const lastSym = localStorage.getItem('kinetix_last_sym') || overviewSymbol || 'XAUUSD';
-        const lastTf = localStorage.getItem('kinetix_last_tf') || '15m';
-        window.KinetixChart.loadSymbol(lastSym, lastTf);
-      }
-      setTimeout(() => window.KinetixDrawings.resize(), 80);
+      requestAnimationFrame(() => {
+        window.KinetixChart.init();
+        window.KinetixChart.syncContainerSize();
+        if (!window.KinetixChart.getAllCandles().length) {
+          const lastSym = localStorage.getItem('kinetix_last_sym') || overviewSymbol || 'XAUUSD';
+          const lastTf = localStorage.getItem('kinetix_last_tf') || '15m';
+          window.KinetixChart.loadSymbol(lastSym, lastTf);
+        }
+        setTimeout(() => {
+          window.KinetixChart.syncContainerSize();
+          window.KinetixDrawings.resize();
+        }, 120);
+      });
     } else if (tab === 'discover') {
       loadDiscoverCurrentTab();
     } else if (tab === 'account') {
@@ -1544,7 +1550,7 @@ window.KinetixApp = (function () {
     switchTab('ai');
     const excerpt = (currentReaderArticle.paragraphs || []).slice(0, 3).join(' ').slice(0, 500);
     const promptText = `Phân tích bài tin từ ${currentReaderArticle.source}: "${currentReaderArticle.title}".\nTóm tắt: ${excerpt}\nĐánh giá tác động tăng/giảm cụ thể lên cặp ${window.KinetixChart.getSymbol()} khung ${window.KinetixChart.getTf()}.`;
-    window.KinetixAI.sendMessage(promptText);
+    window.KinetixAI.sendMessage(promptText, 'chat', 'sol');
   }
 
   async function refreshNews() {
@@ -1592,7 +1598,7 @@ window.KinetixApp = (function () {
       const stats = await window.KinetixDatafeed.computeMacroEventStats(symbol, eventTime);
       const res = await window.KinetixStorage.api('/api/macro/analyze', {
         method: 'POST',
-        body: { event_code: code, event_title: title, symbol, has_m1_m5_data: stats.hasM1M5, timeframes_stats: stats, include_news: true }
+        body: { event_code: code, event_title: title, symbol, analysis_preset: 'astra', has_m1_m5_data: stats.hasM1M5, timeframes_stats: stats, include_news: true }
       });
       if (out) {
         out.innerHTML = `
@@ -1797,7 +1803,7 @@ window.KinetixApp = (function () {
           </div>
           <div style="min-width:0;">
             <div style="font-size:15px;font-weight:700;">Tải Ứng dụng (Android & iOS)</div>
-            <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Cài bản App mượt 60FPS · Phiên bản ${window.KinetixStorage.escapeHtml(publicConfig?.apk?.version || '0.0.6')}</div>
+            <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Cài bản App mượt 60FPS · Phiên bản ${window.KinetixStorage.escapeHtml(publicConfig?.apk?.version || '0.0.7')}</div>
           </div>
         </div>
         <span class="btn btn-sm btn-primary">Tải App</span>
@@ -2104,7 +2110,7 @@ window.KinetixApp = (function () {
 
     if (sub === 'about') {
       titleEl.textContent = 'Giới thiệu';
-      const ver = window.__KINETIX_CONFIG__?.VERSION_NAME || '0.0.6';
+      const ver = window.__KINETIX_CONFIG__?.VERSION_NAME || '0.0.7';
       body.innerHTML = `<div class="section-pad" style="max-width:640px;">
         <div style="font-size:12.5px;color:var(--text-muted);margin-bottom:14px;">Phiên bản ${ver} · Nền tảng OLED Zero-Cost PWA & Android APK</div>
         <div class="card" style="padding:4px 16px;">
@@ -2220,7 +2226,7 @@ window.KinetixApp = (function () {
   function openAppDownloadSheet() {
     const apk = publicConfig?.apk || {};
     const hasApk = Boolean(apk.download_url);
-    const ver = apk.version || window.__KINETIX_CONFIG__?.VERSION_NAME || '0.0.6';
+    const ver = apk.version || window.__KINETIX_CONFIG__?.VERSION_NAME || '0.0.7';
     const note = apk.changelog || 'Giao diện Liquid Glass, biểu đồ mượt 60FPS, rung Haptics thật & Quant AI.';
     openSheet('Tải Ứng dụng Kinetix', `
       <div class="card" style="text-align:center;padding:18px 16px;">
