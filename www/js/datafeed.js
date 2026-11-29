@@ -1,16 +1,21 @@
 /**
- * Kinetix Offline-First Datafeed:
+ * Kinetix Bang v0.0.6 — Offline-First Deep History Datafeed
  * - Instant <200ms read from IndexedDB candle cache
- * - Direct free Binance WebSocket for Crypto (BTCUSDT, ETHUSDT, SOLUSDT)
- * - Cloudflare Worker Proxy for XAUUSD, EURUSD, NQ1!, GBPUSD, USDJPY
- * - Unlimited multi-year MT5 CSV/JSON historical M1/M5 importer + NFP/Macro event slicer
+ * - Direct Binance API & Auto-Reconnect WebSocket for ALL *USDT pairs
+ * - Infinite Backward Lazy-Load (10x–30x deeper history: 10,000–25,000+ bars)
+ * - Live Connection Status indicator ('live' | 'reconnecting' | 'offline')
+ * - Unlimited MT5 CSV/JSON parser for both local IndexedDB and Admin shared D1 archive
  */
 window.KinetixDatafeed = (function () {
   let activeWs = null;
   let pollTimer = null;
+  let reconnectTimer = null;
+  let reconnectAttempt = 0;
+  let activeSub = null;
   let onTickHandlers = [];
+  let onStatusHandler = null;
+  let loadingOlderLock = new Set();
 
-  const BINANCE_SYMBOLS = new Set(['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'BNBUSDT', 'XRPUSDT']);
   const TF_SECONDS = {
     '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800,
     '1h': 3600, '4h': 14400, '1d': 86400, '1w': 604800
@@ -20,7 +25,31 @@ window.KinetixDatafeed = (function () {
     return TF_SECONDS[tf] || 900;
   }
 
-  function generateFallbackSeed(symbol, tf, count = 240) {
+  function isBinanceSymbol(sym) {
+    const s = String(sym || '').toUpperCase().trim();
+    return s.endsWith('USDT') && /^[A-Z0-9]{5,14}$/.test(s);
+  }
+
+  function emitStatus(status) {
+    if (typeof onStatusHandler === 'function') onStatusHandler(status);
+  }
+
+  function setStatusListener(fn) {
+    onStatusHandler = fn;
+  }
+
+  function mergeCandleArrays(existing, incoming) {
+    const map = new Map();
+    for (const c of (existing || [])) {
+      if (c && Number.isFinite(c.time)) map.set(c.time, c);
+    }
+    for (const c of (incoming || [])) {
+      if (c && Number.isFinite(c.time)) map.set(c.time, c);
+    }
+    return Array.from(map.values()).sort((a, b) => a.time - b.time);
+  }
+
+  function generateFallbackSeed(symbol, tf, count = 400) {
     const basePriceMap = {
       XAUUSD: 2680, EURUSD: 1.0845, GBPUSD: 1.2680, USDJPY: 152.4,
       'NQ1!': 21150, NASDAQ: 21150, BTCUSDT: 94200, ETHUSDT: 3320, SOLUSDT: 218
@@ -57,19 +86,25 @@ window.KinetixDatafeed = (function () {
     return out;
   }
 
-  function mergeCandleArrays(existing, incoming) {
-    const map = new Map();
-    for (const c of (existing || [])) {
-      if (c && Number.isFinite(c.time)) map.set(c.time, c);
-    }
-    for (const c of (incoming || [])) {
-      if (c && Number.isFinite(c.time)) map.set(c.time, c);
-    }
-    return Array.from(map.values()).sort((a, b) => a.time - b.time);
+  async function fetchBinanceKlines(sym, tf, limit = 1000, endTimeSec = null) {
+    const endParam = endTimeSec ? `&endTime=${Math.floor(endTimeSec * 1000) - 1}` : '';
+    const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(sym)}&interval=${tf}&limit=${Math.min(1000, limit)}${endParam}`;
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const rows = await res.json();
+    if (!Array.isArray(rows)) return [];
+    return rows.map(r => ({
+      time: Math.floor(r[0] / 1000),
+      open: parseFloat(r[1]),
+      high: parseFloat(r[2]),
+      low: parseFloat(r[3]),
+      close: parseFloat(r[4]),
+      volume: parseFloat(r[5])
+    }));
   }
 
   /**
-   * Cache-First (<200ms) + Silent Network Refresh
+   * Cache-First (<200ms) + Deep Initial Fetch (up to 3,000 bars for Binance / max Yahoo+OANDA+D1)
    */
   async function loadCandles(symbol, tf, onFreshCallback) {
     const sym = String(symbol || 'XAUUSD').toUpperCase();
@@ -81,24 +116,20 @@ window.KinetixDatafeed = (function () {
       try {
         let fresh = [];
         let source = 'worker';
-        if (BINANCE_SYMBOLS.has(sym)) {
-          const url = `https://api.binance.com/api/v3/klines?symbol=${sym}&interval=${tf}&limit=500`;
-          const res = await fetch(url);
-          if (res.ok) {
-            const rows = await res.json();
-            fresh = rows.map(r => ({
-              time: Math.floor(r[0] / 1000),
-              open: parseFloat(r[1]),
-              high: parseFloat(r[2]),
-              low: parseFloat(r[3]),
-              close: parseFloat(r[4]),
-              volume: parseFloat(r[5])
-            }));
+        if (isBinanceSymbol(sym)) {
+          // Pull 2 consecutive 1,000-bar pages immediately (2,000 bars out of the box!)
+          const page1 = await fetchBinanceKlines(sym, tf, 1000, null);
+          if (page1.length) {
+            fresh = page1;
+            if (page1.length >= 900) {
+              const page2 = await fetchBinanceKlines(sym, tf, 1000, page1[0].time).catch(() => []);
+              if (page2.length) fresh = mergeCandleArrays(page2, page1);
+            }
             source = 'binance';
           }
         }
         if (!fresh.length && window.KinetixStorage.getApiBase()) {
-          const r = await window.KinetixStorage.api(`/api/market/candles?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=500`);
+          const r = await window.KinetixStorage.api(`/api/market/candles?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=3000`);
           if (r && Array.isArray(r.candles) && r.candles.length) {
             fresh = r.candles;
             source = r.source || 'worker';
@@ -106,9 +137,11 @@ window.KinetixDatafeed = (function () {
         }
         if (fresh.length) {
           const merged = mergeCandleArrays(cached, fresh);
-          await window.KinetixStorage.idbSet('candles', cacheKey, merged);
-          if (typeof onFreshCallback === 'function') onFreshCallback(merged, source);
-          return { candles: merged, source };
+          // Cap IDB at 25,000 candles per symbol/tf to stay fast and rich
+          const trimmed = merged.length > 25000 ? merged.slice(-25000) : merged;
+          await window.KinetixStorage.idbSet('candles', cacheKey, trimmed);
+          if (typeof onFreshCallback === 'function') onFreshCallback(trimmed, source);
+          return { candles: trimmed, source };
         }
       } catch (_) {}
       return null;
@@ -121,73 +154,140 @@ window.KinetixDatafeed = (function () {
     const remote = await refreshPromise;
     if (remote && remote.candles.length) return remote;
 
-    const seed = generateFallbackSeed(sym, tf, 260);
+    const seed = generateFallbackSeed(sym, tf, 420);
     await window.KinetixStorage.idbSet('candles', cacheKey, seed);
     return { candles: seed, source: 'offline_seed' };
+  }
+
+  /**
+   * Infinite Backward Scroll Lazy-Loader (Pulls older chunks smoothly when panning left)
+   */
+  async function loadOlderCandles(symbol, tf, earliestTimeSec) {
+    const sym = String(symbol || 'XAUUSD').toUpperCase();
+    const lockKey = `${sym}_${tf}_${earliestTimeSec}`;
+    if (loadingOlderLock.has(lockKey) || !Number.isFinite(earliestTimeSec)) return null;
+    loadingOlderLock.add(lockKey);
+    try {
+      let older = [];
+      if (isBinanceSymbol(sym)) {
+        older = await fetchBinanceKlines(sym, tf, 1000, earliestTimeSec);
+      } else if (window.KinetixStorage.getApiBase()) {
+        const r = await window.KinetixStorage.api(`/api/market/candles?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=1500&endTime=${Math.floor(earliestTimeSec)}`);
+        if (r && Array.isArray(r.candles)) older = r.candles.filter(c => c.time < earliestTimeSec);
+      }
+      if (!older.length) return null;
+      const cacheKey = `${sym}_${tf}`;
+      const existing = await window.KinetixStorage.idbGet('candles', cacheKey);
+      const merged = mergeCandleArrays(older, existing);
+      const trimmed = merged.length > 25000 ? merged.slice(-25000) : merged;
+      await window.KinetixStorage.idbSet('candles', cacheKey, trimmed);
+      return { added: older.length, candles: trimmed };
+    } catch (_) {
+      return null;
+    } finally {
+      setTimeout(() => loadingOlderLock.delete(lockKey), 3000);
+    }
+  }
+
+  function openBinanceWs(sym, tf) {
+    if (activeWs) {
+      try { activeWs.onclose = null; activeWs.close(); } catch (_) {}
+      activeWs = null;
+    }
+    try {
+      activeWs = new WebSocket(`wss://stream.binance.com:9443/ws/${sym.toLowerCase()}@kline_${tf}`);
+      activeWs.onopen = () => {
+        reconnectAttempt = 0;
+        emitStatus('live');
+      };
+      activeWs.onmessage = (evt) => {
+        try {
+          const msg = JSON.parse(evt.data);
+          const k = msg.k;
+          if (!k) return;
+          const bar = {
+            time: Math.floor(k.t / 1000),
+            open: parseFloat(k.o),
+            high: parseFloat(k.h),
+            low: parseFloat(k.l),
+            close: parseFloat(k.c),
+            volume: parseFloat(k.v),
+            isFinal: Boolean(k.x)
+          };
+          onTickHandlers.forEach(fn => fn(bar));
+        } catch (_) {}
+      };
+      activeWs.onerror = () => {
+        emitStatus(navigator.onLine ? 'reconnecting' : 'offline');
+      };
+      activeWs.onclose = () => {
+        if (!activeSub || activeSub.sym !== sym || activeSub.tf !== tf) return;
+        emitStatus(navigator.onLine ? 'reconnecting' : 'offline');
+        const delay = Math.min(15000, 1000 * Math.pow(2, reconnectAttempt));
+        reconnectAttempt++;
+        reconnectTimer = setTimeout(() => {
+          if (activeSub && activeSub.sym === sym && activeSub.tf === tf) openBinanceWs(sym, tf);
+        }, delay);
+      };
+    } catch (_) {
+      emitStatus('offline');
+    }
   }
 
   function subscribeLive(symbol, tf, callback) {
     unsubscribeLive();
     const sym = String(symbol || 'XAUUSD').toUpperCase();
+    activeSub = { sym, tf };
     onTickHandlers = [callback];
+    reconnectAttempt = 0;
 
-    if (BINANCE_SYMBOLS.has(sym)) {
-      try {
-        activeWs = new WebSocket(`wss://stream.binance.com:9443/ws/${sym.toLowerCase()}@kline_${tf}`);
-        activeWs.onmessage = (evt) => {
-          try {
-            const msg = JSON.parse(evt.data);
-            const k = msg.k;
-            if (!k) return;
-            const bar = {
-              time: Math.floor(k.t / 1000),
-              open: parseFloat(k.o),
-              high: parseFloat(k.h),
-              low: parseFloat(k.l),
-              close: parseFloat(k.c),
-              volume: parseFloat(k.v),
-              isFinal: Boolean(k.x)
-            };
-            onTickHandlers.forEach(fn => fn(bar));
-          } catch (_) {}
-        };
-      } catch (_) {}
+    if (isBinanceSymbol(sym)) {
+      emitStatus('reconnecting');
+      openBinanceWs(sym, tf);
       return;
     }
 
-    // For XAUUSD, EURUSD, NQ1!: poll Worker every 6 seconds cleanly
+    emitStatus(navigator.onLine ? 'live' : 'offline');
     pollTimer = setInterval(async () => {
+      if (!navigator.onLine) { emitStatus('offline'); return; }
       if (!window.KinetixStorage.getApiBase()) return;
       try {
-        const res = await window.KinetixStorage.api(`/api/market/candles?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=5`);
+        const res = await window.KinetixStorage.api(`/api/market/candles?symbol=${encodeURIComponent(sym)}&tf=${encodeURIComponent(tf)}&limit=10`);
         if (res && Array.isArray(res.candles) && res.candles.length) {
+          emitStatus('live');
           const last = res.candles[res.candles.length - 1];
           onTickHandlers.forEach(fn => fn({ ...last, isFinal: false }));
         }
-      } catch (_) {}
+      } catch (_) {
+        emitStatus('reconnecting');
+      }
     }, 6000);
   }
 
   function unsubscribeLive() {
+    activeSub = null;
+    if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
     if (activeWs) {
-      try { activeWs.close(); } catch (_) {}
+      try { activeWs.onclose = null; activeWs.close(); } catch (_) {}
       activeWs = null;
     }
-    if (pollTimer) {
-      clearInterval(pollTimer);
-      pollTimer = null;
-    }
+    if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
     onTickHandlers = [];
   }
 
-  /**
-   * Parse MT5 CSV / JSON exports (supports tab or comma delimited: Date,Time,Open,High,Low,Close,TickVol)
-   */
-  async function importMt5File(file, symbol, tf) {
-    const text = await file.text();
-    const sym = String(symbol || 'XAUUSD').toUpperCase();
-    let parsed = [];
+  window.addEventListener('online', () => {
+    if (activeSub && isBinanceSymbol(activeSub.sym)) {
+      reconnectAttempt = 0;
+      openBinanceWs(activeSub.sym, activeSub.tf);
+    } else if (activeSub) {
+      emitStatus('live');
+    }
+  });
+  window.addEventListener('offline', () => emitStatus('offline'));
 
+  async function parseMt5FileRaw(file) {
+    const text = await file.text();
+    let parsed = [];
     if (file.name.toLowerCase().endsWith('.json')) {
       const j = JSON.parse(text);
       const arr = Array.isArray(j) ? j : (j.candles || []);
@@ -203,7 +303,6 @@ window.KinetixDatafeed = (function () {
         const parts = line.includes('\t') ? line.split('\t') : line.split(',');
         let ts = NaN, o, h, l, c, v = 0;
         if (parts.length >= 6 && /^\d{4}[.\-/]\d{2}[.\-/]\d{2}$/.test(parts[0].trim()) && /^\d{2}:\d{2}/.test(parts[1].trim())) {
-          // MT5 format: YYYY.MM.DD, HH:MM(:SS), O, H, L, C, Vol
           const iso = `${parts[0].trim().replace(/\./g, '-')}T${parts[1].trim()}Z`;
           ts = Math.floor(Date.parse(iso) / 1000);
           o = parseFloat(parts[2]); h = parseFloat(parts[3]); l = parseFloat(parts[4]); c = parseFloat(parts[5]); v = parseFloat(parts[6] || 0);
@@ -217,23 +316,20 @@ window.KinetixDatafeed = (function () {
         }
       }
     }
-
     if (!parsed.length) throw new Error('Không đọc được dòng nến hợp lệ nào trong tệp MT5.');
+    return parsed.sort((a, b) => a.time - b.time);
+  }
+
+  async function importMt5File(file, symbol, tf) {
+    const parsed = await parseMt5FileRaw(file);
+    const sym = String(symbol || 'XAUUSD').toUpperCase();
     const cacheKey = `${sym}_${tf}`;
     const existing = await window.KinetixStorage.idbGet('candles', cacheKey);
     const merged = mergeCandleArrays(existing, parsed);
     await window.KinetixStorage.idbSet('candles', cacheKey, merged);
-    return { count: parsed.length, total: merged.length, from: merged[0].time, to: merged[merged.length - 1].time };
+    return { count: parsed.length, total: merged.length, from: merged[0].time, to: merged[merged.length - 1].time, candles: parsed };
   }
 
-  /**
-   * NFP / CPI / FOMC Multi-Timeframe Slicer:
-   * Inspects IndexedDB M1/M5/M15/H1 history around event_time to calculate:
-   * - Pre-news behavior (1-4h before & last 15 minutes before release)
-   * - Release whipsaw / two-sided sweep detection
-   * - Deviation from US Session Open (13:30 UTC)
-   * Honestly reports `hasM1M5` so AI never hallucinates missing lower-TF candles.
-   */
   async function computeMacroEventStats(symbol, eventTimeMs) {
     const sym = String(symbol || 'XAUUSD').toUpperCase();
     const evtSec = Math.floor(Number(eventTimeMs) / 1000);
@@ -255,8 +351,7 @@ window.KinetixDatafeed = (function () {
       const high = Math.max(...arr.map(x => x.high));
       const low = Math.min(...arr.map(x => x.low));
       return {
-        bars: arr.length,
-        open, close, high, low,
+        bars: arr.length, open, close, high, low,
         range: Number((high - low).toFixed(4)),
         netMove: Number((close - open).toFixed(4)),
         direction: close >= open ? 'UP' : 'DOWN'
@@ -266,10 +361,7 @@ window.KinetixDatafeed = (function () {
     const sPre4h = summarize(pre4h);
     const sPre15m = summarize(pre15m);
     const sPost30m = summarize(post30m);
-    let whipsaw = false;
-    if (sPre15m && sPost30m) {
-      whipsaw = (sPost30m.high > sPre15m.high && sPost30m.low < sPre15m.low);
-    }
+    const whipsaw = Boolean(sPre15m && sPost30m && sPost30m.high > sPre15m.high && sPost30m.low < sPre15m.low);
 
     return {
       symbol: sym,
@@ -287,9 +379,13 @@ window.KinetixDatafeed = (function () {
 
   return {
     getTfSeconds,
+    isBinanceSymbol,
+    setStatusListener,
     loadCandles,
+    loadOlderCandles,
     subscribeLive,
     unsubscribeLive,
+    parseMt5FileRaw,
     importMt5File,
     computeMacroEventStats
   };
