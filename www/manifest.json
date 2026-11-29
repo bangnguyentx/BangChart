@@ -1,6 +1,6 @@
 {
-  "name": "Kinetix Terminal",
-  "short_name": "Kinetix",
+  "name": "Kinetix Bang",
+  "short_name": "Kinetix Bang",
   "description": "Biểu đồ tài chính chuẩn OLED, Chỉ báo Web Worker, Quant AI & Replay 0 đồng",
   "start_url": "./index.html",
   "scope": "./",
