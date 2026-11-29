@@ -293,7 +293,8 @@ window.KinetixAI = (function () {
   function runQuickAction(tabKey, text) {
     window.KinetixApp.closeSheet();
     const mode = tabKey === 'indicator' ? 'indicator_gen' : 'chat';
-    sendMessage(text, mode);
+    const preset = (tabKey === 'indicator' || tabKey === 'strategy') ? 'astra' : 'sol';
+    sendMessage(text, mode, preset);
   }
 
   function openAiSettingsSheet() {
@@ -392,7 +393,13 @@ window.KinetixAI = (function () {
     window.KinetixApp.toast('Đã vẽ vùng phân tích AI lên biểu đồ.');
   }
 
-  async function sendMessage(overrideText, overrideMode) {
+  function resolveQuickAnalysisPreset(modeToUse, explicitPreset) {
+    if (explicitPreset === 'sol' || explicitPreset === 'astra') return explicitPreset;
+    if (modeToUse === 'indicator_gen' || reasoningEffort === 'high') return 'astra';
+    return 'sol';
+  }
+
+  async function sendMessage(overrideText, overrideMode, analysisPreset = null) {
     const inp = document.getElementById('ai-chat-input');
     const text = (overrideText ?? inp?.value ?? '').trim();
     if (!text) return;
@@ -435,6 +442,7 @@ window.KinetixAI = (function () {
           message: text,
           mode: modeToUse,
           model_id: selectedModelId || undefined,
+          analysis_preset: selectedModelId ? undefined : resolveQuickAnalysisPreset(modeToUse, analysisPreset),
           profile_id: selectedProfileId || undefined,
           knowledge_mode: knowledgeMode,
           thinking_level: reasoningEffort,
@@ -824,7 +832,7 @@ window.KinetixAI = (function () {
       const res = await window.KinetixStorage.api('/api/ai/chat', {
         method: 'POST',
         body: {
-          mode: 'sentinel_eval', sentinel_rule_id: rule.id, profile_id: rule.profile_id, method_name: rule.method_name,
+          mode: 'sentinel_eval', analysis_preset: 'astra', sentinel_rule_id: rule.id, profile_id: rule.profile_id, method_name: rule.method_name,
           notify_telegram: Boolean(rule.notify_telegram), include_news: true, symbol: rule.symbol,
           timeframe: window.KinetixChart.getTf(), chart_context: window.KinetixChart.getChartContextForAI(),
           message: `Đánh giá ngay điều kiện vào lệnh trên ${rule.symbol} theo đúng phương pháp "${rule.method_name}".`
