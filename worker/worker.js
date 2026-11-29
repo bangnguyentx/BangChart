@@ -109,6 +109,15 @@ const DEFAULT_SETTINGS = {
   general: {
     app_name: 'Kinetix Terminal',
     announcement: '',
+    announcement_mode: 'banner', // 'banner' | 'marquee' | 'modal'
+    announcement_level: 'info', // 'info' | 'warning' | 'danger' | 'promo'
+    announcement_cta_text: '',
+    announcement_cta_action: 'none', // 'none' | 'pricing' | 'download' | 'url'
+    announcement_cta_url: '',
+    require_email_verification: true,
+    apk_download_url: '',
+    apk_version: '5.0.0',
+    apk_changelog: 'Giao diện Liquid Glass, biểu đồ mượt 60FPS, Quant AI & tìm kiếm mã toàn cầu.',
     maintenance_mode: false,
     maintenance_message: 'Hệ thống đang bảo trì nâng cấp. Vui lòng quay lại sau ít phút.',
     pine_mode: 'require_approval', // 'open_community' | 'require_approval' | 'admin_only'
@@ -621,7 +630,16 @@ async function ensureSchema(db, env) {
       expires_at INTEGER NOT NULL,
       used INTEGER NOT NULL DEFAULT 0,
       created_at INTEGER NOT NULL
-    )`
+    )`,
+    `CREATE TABLE IF NOT EXISTS registration_otps (
+      id TEXT PRIMARY KEY,
+      email TEXT NOT NULL,
+      otp_code TEXT NOT NULL,
+      expires_at INTEGER NOT NULL,
+      verified INTEGER NOT NULL DEFAULT 0,
+      created_at INTEGER NOT NULL
+    )`,
+    `CREATE INDEX IF NOT EXISTS idx_reg_otp_email ON registration_otps(email, created_at)`
   ];
 
   for (const sql of statements) {
@@ -1139,6 +1157,89 @@ function buildResetEmailTemplates(appName, resetLink, otpCode) {
     </div>
     <p style="margin:18px 0 0;font-size:12px;color:#64748B;word-break:break-all;">
       Liên kết trực tiếp: ${resetLink}
+    </p>
+  </div>
+</body>
+</html>`;
+  return { html, text };
+}
+
+function stripDiacriticsLower(str) {
+  return String(str || '')
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/gi, 'd')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
+}
+
+function validateStrongPassword(password, name = '', email = '') {
+  const pwd = String(password || '');
+  if (pwd.length < 6) {
+    return { ok: false, error: 'Mật khẩu phải có tối thiểu 6 ký tự.' };
+  }
+  const low = pwd.toLowerCase();
+  const commonWeak = new Set([
+    '123456', '1234567', '12345678', '123456789', '1234567890',
+    '654321', '000000', '111111', '222222', '333333', '444444',
+    '555555', '666666', '777777', '888888', '999999',
+    'abcdef', 'abc123', 'qwerty', 'qwerty123', 'password', 'pass123',
+    'admin123', '112233', '121212', '123123', '012345', '0123456'
+  ]);
+  if (commonWeak.has(low)) {
+    return { ok: false, error: 'Mật khẩu quá dễ đoán (như 123456, 000000, qwerty...). Hãy chọn mật khẩu an toàn hơn.' };
+  }
+  // Reject repeated single char like aaaaaa or 7777777
+  if (/^(.)\1+$/.test(pwd)) {
+    return { ok: false, error: 'Mật khẩu không được lặp lại cùng một ký tự (VD: 000000, aaaaaa).' };
+  }
+  // Reject pure ascending/descending sequences of 6+ chars
+  let isAsc = true, isDesc = true;
+  for (let i = 1; i < low.length; i++) {
+    if (low.charCodeAt(i) !== low.charCodeAt(i - 1) + 1) isAsc = false;
+    if (low.charCodeAt(i) !== low.charCodeAt(i - 1) - 1) isDesc = false;
+  }
+  if (isAsc || isDesc) {
+    return { ok: false, error: 'Mật khẩu không được là chuỗi liên tiếp đơn giản (VD: 123456, abcdef).' };
+  }
+  // Reject Name + simple numbers (e.g. Bang1234, Nguyen123, emailPrefix1234)
+  const normPwd = stripDiacriticsLower(pwd);
+  const nameTokens = String(name || '').split(/\s+/).map(stripDiacriticsLower).filter(t => t.length >= 2);
+  const emailLocal = stripDiacriticsLower(String(email || '').split('@')[0] || '');
+  const fullName = stripDiacriticsLower(name);
+  const personalWords = [...new Set([...nameTokens, fullName, emailLocal].filter(w => w.length >= 3))];
+  for (const pw of personalWords) {
+    if (normPwd === pw || new RegExp(`^${pw}\\d{1,6}$`).test(normPwd) || new RegExp(`^\\d{1,6}${pw}$`).test(normPwd)) {
+      return { ok: false, error: 'Tránh đặt mật khẩu dạng Tên/Email kèm dãy số đơn giản (VD: Ten1234). Hãy thêm ký tự khác hoặc chữ hoa/đặc biệt.' };
+    }
+  }
+  return { ok: true };
+}
+
+function buildRegisterOtpEmailTemplates(appName, otpCode) {
+  const text = [
+    `${appName} - Mã xác thực đăng ký tài khoản`,
+    ``,
+    `Mã OTP 6 số của bạn: ${otpCode} (hiệu lực 10 phút)`,
+    `Vui lòng nhập mã này vào màn hình đăng ký để hoàn tất tạo tài khoản.`,
+    `Nếu bạn không yêu cầu mã này, vui lòng bỏ qua email.`
+  ].join('\n');
+
+  const html = `<!DOCTYPE html>
+<html lang="vi">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"></head>
+<body style="margin:0;padding:24px;background:#F4F6F8;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:#111827;">
+  <div style="max-width:520px;margin:0 auto;background:#FFFFFF;border:1px solid #E5E7EB;border-radius:14px;padding:28px;">
+    <h2 style="margin:0 0 10px;font-size:20px;color:#0F172A;">${appName}</h2>
+    <p style="margin:0 0 18px;font-size:15px;line-height:1.55;color:#334155;">
+      Cảm ơn bạn đã đăng ký tài khoản. Nhập mã xác thực 6 số bên dưới để kích hoạt tài khoản của bạn (mã có hiệu lực trong <strong>10 phút</strong>).
+    </p>
+    <div style="text-align:center;margin:22px 0;padding:18px;background:#F8FAFC;border:1px dashed #94A3B8;border-radius:12px;">
+      <div style="font-size:12px;color:#64748B;margin-bottom:6px;letter-spacing:1px;">MÃ XÁC THỰC ĐĂNG KÝ</div>
+      <div style="font-size:34px;font-weight:700;letter-spacing:8px;color:#0F172A;">${otpCode}</div>
+    </div>
+    <p style="margin:14px 0 0;font-size:12.5px;color:#64748B;">
+      Lưu ý: Mỗi 5 phút hệ thống mới cho phép gửi lại một mã mới để bảo vệ hộp thư của bạn.
     </p>
   </div>
 </body>
@@ -1770,12 +1871,26 @@ export default {
           ok: true,
           app_name: settings.general.app_name || env.APP_NAME || 'Kinetix Terminal',
           announcement: settings.general.announcement || '',
+          announcement_cfg: {
+            text: settings.general.announcement || '',
+            mode: settings.general.announcement_mode || 'banner',
+            level: settings.general.announcement_level || 'info',
+            cta_text: settings.general.announcement_cta_text || '',
+            cta_action: settings.general.announcement_cta_action || 'none',
+            cta_url: settings.general.announcement_cta_url || ''
+          },
+          require_email_verification: settings.general.require_email_verification !== false,
+          apk: {
+            download_url: settings.general.apk_download_url || '',
+            version: settings.general.apk_version || '5.0.0',
+            changelog: settings.general.apk_changelog || ''
+          },
           maintenance_mode: Boolean(settings.general.maintenance_mode),
           maintenance_message: settings.general.maintenance_message || '',
           pine_mode: settings.general.pine_mode || 'require_approval',
           logo_media_id: settings.general.logo_media_id || '',
           logo_url: settings.general.logo_url || '',
-          google_oauth_enabled: Boolean(settings.oauth.google_client_id && settings.oauth.google_client_secret),
+          google_oauth_enabled: Boolean(settings.oauth.google_client_id && settings.oauth.google_client_secret && !String(settings.oauth.google_client_id).startsWith('GOCSPX-')),
           bank_configured: Boolean(settings.payment.bank_code && settings.payment.account_no),
           promo: {
             enabled: Boolean(settings.promo.enabled),
@@ -1961,22 +2076,90 @@ export default {
       // ----------------------------------------------------------------------
       // AUTH ENDPOINTS (EMAIL/PASSWORD, FORGOT/RESET PASSWORD)
       // ----------------------------------------------------------------------
+      if (path === '/api/auth/send-register-otp' && method === 'POST') {
+        const body = await readJsonBody(request);
+        const email = String(body.email || '').trim().toLowerCase();
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+          return errResponse(request, 'Địa chỉ email không hợp lệ.');
+        }
+        const exists = await env.DB.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first();
+        if (exists) return errResponse(request, 'Email này đã được đăng ký tài khoản.', 409, 'EMAIL_EXISTS');
+
+        const now = Date.now();
+        const COOLDOWN_MS = 5 * 60 * 1000; // 5 minutes strict cooldown
+        const recent = await env.DB.prepare(
+          `SELECT created_at FROM registration_otps WHERE email = ? ORDER BY created_at DESC LIMIT 1`
+        ).bind(email).first();
+        if (recent && (now - Number(recent.created_at)) < COOLDOWN_MS) {
+          const waitSec = Math.ceil((COOLDOWN_MS - (now - Number(recent.created_at))) / 1000);
+          return errResponse(
+            request,
+            `Vui lòng chờ ${Math.floor(waitSec / 60)} phút ${waitSec % 60} giây trước khi gửi mã xác thực mới.`,
+            429,
+            'OTP_COOLDOWN',
+            { retry_after_sec: waitSec }
+          );
+        }
+
+        const otpCode = randomOtp6();
+        const expiresAt = now + 10 * 60 * 1000;
+        const otpId = uid('rotp');
+        await env.DB.prepare(
+          `INSERT INTO registration_otps (id, email, otp_code, expires_at, verified, created_at) VALUES (?, ?, ?, ?, 0, ?)`
+        ).bind(otpId, email, otpCode, expiresAt, now).run();
+
+        const settings = await getSettingsMap(env.DB);
+        const appName = settings.general.app_name || 'Kinetix Terminal';
+        const tpl = buildRegisterOtpEmailTemplates(appName, otpCode);
+        const sent = await sendEmailViaConfiguredRelays(env.DB, {
+          to: email,
+          subject: `[${appName}] Mã xác thực đăng ký: ${otpCode}`,
+          html: tpl.html,
+          text: tpl.text
+        });
+        if (!sent.ok) {
+          await env.DB.prepare(`DELETE FROM registration_otps WHERE id = ?`).bind(otpId).run();
+          return errResponse(request, 'Hệ thống gửi email đang tạm bận, vui lòng thử lại sau ít phút.', 503, 'EMAIL_TEMP_ERROR');
+        }
+        return jsonResponse(request, {
+          ok: true,
+          cooldown_sec: 300,
+          message: 'Đã gửi mã xác thực 6 số về email của bạn (có hiệu lực 10 phút; mỗi 5 phút mới được gửi mã mới).'
+        });
+      }
+
       if (path === '/api/auth/register' && method === 'POST') {
         const body = await readJsonBody(request);
         const email = String(body.email || '').trim().toLowerCase();
         const password = String(body.password || '');
         const name = String(body.name || '').trim() || email.split('@')[0];
-        if (!email || !email.includes('@')) return errResponse(request, 'Email không hợp lệ.');
-        if (password.length < 6) return errResponse(request, 'Mật khẩu cần tối thiểu 6 ký tự.');
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return errResponse(request, 'Email không hợp lệ.');
+        const pwdCheck = validateStrongPassword(password, name, email);
+        if (!pwdCheck.ok) return errResponse(request, pwdCheck.error, 400, 'WEAK_PASSWORD');
 
         const exists = await env.DB.prepare(`SELECT id FROM users WHERE email = ?`).bind(email).first();
         if (exists) return errResponse(request, 'Email này đã được đăng ký.', 409, 'EMAIL_EXISTS');
 
-        const { hash, salt } = await hashPassword(password);
+        const settings = await getSettingsMap(env.DB);
         const now = Date.now();
+        const requireEmailOtp = settings.general.require_email_verification !== false && email !== getSuperAdminEmail(env);
+        if (requireEmailOtp) {
+          const otpInput = String(body.otp_code || '').trim();
+          if (!/^\d{6}$/.test(otpInput)) {
+            return errResponse(request, 'Vui lòng nhập mã xác thực 6 số đã gửi đến email của bạn.', 400, 'OTP_REQUIRED');
+          }
+          const otpRow = await env.DB.prepare(
+            `SELECT * FROM registration_otps WHERE email = ? AND otp_code = ? AND verified = 0 AND expires_at > ? ORDER BY created_at DESC LIMIT 1`
+          ).bind(email, otpInput, now).first();
+          if (!otpRow) {
+            return errResponse(request, 'Mã xác thực email không đúng hoặc đã hết hạn.', 400, 'INVALID_OTP');
+          }
+          await env.DB.prepare(`UPDATE registration_otps SET verified = 1 WHERE id = ?`).bind(otpRow.id).run();
+        }
+
+        const { hash, salt } = await hashPassword(password);
         const role = email === getSuperAdminEmail(env) ? 'super_admin' : 'user';
         const userId = uid('usr');
-        const settings = await getSettingsMap(env.DB);
         const trialCfg = settings.trial || {};
 
         let planId = 'free', planRank = 0, planExp = null, trialUsed = 0, tokens = 50000;
@@ -2052,6 +2235,20 @@ export default {
         }
 
         const now = Date.now();
+        const COOLDOWN_MS = 5 * 60 * 1000;
+        const recentReset = await env.DB.prepare(
+          `SELECT created_at FROM password_resets WHERE email = ? ORDER BY created_at DESC LIMIT 1`
+        ).bind(email).first();
+        if (recentReset && (now - Number(recentReset.created_at)) < COOLDOWN_MS) {
+          const waitSec = Math.ceil((COOLDOWN_MS - (now - Number(recentReset.created_at))) / 1000);
+          return errResponse(
+            request,
+            `Vui lòng chờ ${Math.floor(waitSec / 60)} phút ${waitSec % 60} giây trước khi yêu cầu mã OTP mới.`,
+            429,
+            'OTP_COOLDOWN',
+            { retry_after_sec: waitSec }
+          );
+        }
         const resetToken = randomHex(24);
         const otpCode = randomOtp6();
         const expiresAt = now + 15 * 60 * 1000;
@@ -2114,6 +2311,72 @@ export default {
         const limit = Math.min(1000, Math.max(50, Number(url.searchParams.get('limit') || 400)));
         const data = await fetchCandlesProxy(env.DB, symbol, tf, limit);
         return jsonResponse(request, { ok: true, ...data });
+      }
+
+      if (path === '/api/market/search' && method === 'GET') {
+        const q = String(url.searchParams.get('q') || '').trim();
+        if (!q) return jsonResponse(request, { ok: true, results: [] });
+        const results = [];
+        const seen = new Set();
+        const qUp = q.toUpperCase();
+
+        // 1. Live Yahoo Finance global symbol search (Stocks, ETFs, Indices, Forex, Commodities, Crypto)
+        try {
+          const yUrl = `https://query1.finance.yahoo.com/v1/finance/search?q=${encodeURIComponent(q)}&quotesCount=14&newsCount=0&enableFuzzyQuery=true`;
+          const res = await fetch(yUrl, { headers: { 'User-Agent': 'Mozilla/5.0 KinetixTerminal/5.0' } });
+          if (res.ok) {
+            const j = await res.json();
+            for (const item of (j.quotes || [])) {
+              const rawSym = String(item.symbol || '').toUpperCase();
+              if (!rawSym) continue;
+              let cleanSym = rawSym;
+              let group = 'Cổ phiếu & ETF';
+              if (rawSym.endsWith('=X')) {
+                cleanSym = rawSym.replace('=X', '');
+                if (cleanSym.length === 3) cleanSym = `USD${cleanSym}`;
+                group = 'Ngoại hối & Kim loại';
+              } else if (rawSym.endsWith('-USD')) {
+                cleanSym = rawSym.replace('-USD', 'USDT');
+                group = 'Tiền điện tử';
+              } else if (rawSym === 'GC=F') {
+                cleanSym = 'XAUUSD';
+                group = 'Ngoại hối & Kim loại';
+              } else if (rawSym === 'NQ=F') {
+                cleanSym = 'NQ1!';
+                group = 'Hợp đồng Tương lai';
+              } else if (item.quoteType === 'FUTURE' || item.quoteType === 'INDEX') {
+                group = 'Hợp đồng Tương lai';
+              }
+              if (seen.has(cleanSym)) continue;
+              seen.add(cleanSym);
+              results.push({
+                symbol: cleanSym,
+                desc: String(item.shortname || item.longname || item.exchDisp || cleanSym),
+                exchange: String(item.exchDisp || item.exchange || ''),
+                type: String(item.quoteType || 'EQUITY'),
+                group
+              });
+            }
+          }
+        } catch (_) {}
+
+        // 2. Also suggest Binance USDT spot pair if short ticker
+        if (/^[A-Z0-9]{2,6}$/.test(qUp) && !qUp.endsWith('USDT') && !seen.has(`${qUp}USDT`)) {
+          try {
+            const bRes = await fetch(`https://api.binance.com/api/v3/ticker/price?symbol=${qUp}USDT`);
+            if (bRes.ok) {
+              results.unshift({
+                symbol: `${qUp}USDT`,
+                desc: `${qUp} / TetherUS (Binance Live)`,
+                exchange: 'BINANCE',
+                type: 'CRYPTO',
+                group: 'Tiền điện tử'
+              });
+            }
+          } catch (_) {}
+        }
+
+        return jsonResponse(request, { ok: true, results: results.slice(0, 18) });
       }
 
       if (path === '/api/market/quotes' && method === 'GET') {
@@ -2832,21 +3095,30 @@ Thống kê chỉ báo cục bộ: ${JSON.stringify(b.local_technicals || {}).sl
           );
         }
 
-        // Select Model & enforce allowed_models
+        // Select Model & strictly filter allowed_models for user's tier
+        const allowedList = Array.isArray(ent.features.allowed_models) ? ent.features.allowed_models : [];
+        const isModelPermitted = (m) => {
+          if (!m) return false;
+          if (isAdminUser(user)) return true;
+          if (allowedList.includes('*')) return true;
+          return allowedList.includes(m.id) || allowedList.includes(m.model_id);
+        };
+
         let modelRow = null;
         if (b.model_id) {
-          modelRow = await env.DB.prepare(`SELECT * FROM ai_models WHERE (id = ? OR model_id = ?) AND is_active = 1`)
+          const requested = await env.DB.prepare(`SELECT * FROM ai_models WHERE (id = ? OR model_id = ?) AND is_active = 1`)
             .bind(b.model_id, b.model_id).first();
+          if (requested && !isModelPermitted(requested)) {
+            return errResponse(request, 'Model AI này không thuộc gói dịch vụ hiện tại của bạn.', 403, 'MODEL_LOCKED');
+          }
+          modelRow = requested;
         }
         if (!modelRow) {
-          modelRow = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC LIMIT 1`).first();
+          const allActiveModels = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC`).all();
+          modelRow = (allActiveModels.results || []).find(isModelPermitted) || null;
         }
         if (!modelRow) {
-          return errResponse(request, 'Hiện chưa có mô hình AI nào đang hoạt động.', 503, 'NO_MODEL');
-        }
-        const allowedList = ent.features.allowed_models || [];
-        if (!isAdminUser(user) && !allowedList.includes('*') && !allowedList.includes(modelRow.id) && !allowedList.includes(modelRow.model_id)) {
-          return errResponse(request, 'Model AI này không nằm trong gói dịch vụ hiện tại của bạn.', 403, 'MODEL_LOCKED');
+          return errResponse(request, 'Gói dịch vụ hiện tại chưa có mô hình AI khả dụng.', 403, 'NO_ALLOWED_MODEL');
         }
 
         // Assemble RAG Training Profile context
@@ -3114,7 +3386,7 @@ ${modeDirective}${profileContext}${newsContext}${chartContext}`;
         if (!cycle || Number(cycle.price_vnd) <= 0) return errResponse(request, 'Chu kỳ gói không hợp lệ.');
 
         const price = Math.round(Number(cycle.price_vnd));
-        if (user.wallet_balance < price) return errResponse(request, 'Số dư ví không đủ. Vui lòng nạp thêm qua VietQR.', 400, 'INSUFFICIENT_WALLET');
+        if (user.wallet_balance < price) return errResponse(request, 'Số dư ví không đủ. Vui lòng nạp thêm qua Thanh toán tự động 24/24.', 400, 'INSUFFICIENT_WALLET');
 
         const now = Date.now();
         const newBal = user.wallet_balance - price;
@@ -3610,7 +3882,7 @@ async function settlePaidOrder(db, order, providerTxId, receivedAmount, provider
     await db.prepare(
       `INSERT INTO wallet_transactions (id, user_id, tx_type, amount, balance_after, reference_id, note, created_at)
        VALUES (?, ?, 'topup', ?, ?, ?, ?, ?)`
-    ).bind(uid('wtx'), user.id, credit, newBal, order.order_code, bonus > 0 ? `Nạp VietQR + thưởng ${bonus.toLocaleString()}đ` : `Nạp VietQR ${order.order_code}`, now).run();
+    ).bind(uid('wtx'), user.id, credit, newBal, order.order_code, bonus > 0 ? `Thanh toán tự động 24/24 + thưởng ${bonus.toLocaleString()}đ` : `Thanh toán tự động 24/24 (${order.order_code})`, now).run();
     detail = { credited: credit, wallet_balance: newBal };
   } else if (order.plan_id) {
     const plan = await db.prepare(`SELECT * FROM plans WHERE id = ?`).bind(order.plan_id).first();
