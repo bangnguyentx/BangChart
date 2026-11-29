@@ -1,7 +1,7 @@
 {
-  "name": "kinetix-terminal",
-  "version": "1.0.0",
-  "description": "Kinetix Terminal - Zero-Cost Fullstack TradingView-Grade PWA & Android APK",
+  "name": "kinetix-bang",
+  "version": "0.0.6",
+  "description": "Kinetix Bang v0.0.6 - Liquid Glass TradingView-Grade PWA & Android APK",
   "private": true,
   "scripts": {
     "cap:sync": "npx cap sync android",
