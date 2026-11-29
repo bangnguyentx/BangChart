@@ -48,6 +48,14 @@ window.KinetixApp = (function () {
   let pricingSelectedCycleIdx = 0;
   let pricingExpandedAll = false;
   let pricingCountdownTimer = null;
+  let deferredPwaPrompt = null;
+  let otpCountdownTimer = null;
+  let catalogSearchTimer = null;
+
+  window.addEventListener('beforeinstallprompt', (e) => {
+    e.preventDefault();
+    deferredPwaPrompt = e;
+  });
 
   async function bootstrap() {
     applySavedPreferences();
@@ -82,6 +90,7 @@ window.KinetixApp = (function () {
     document.documentElement.setAttribute('data-theme', theme === 'charcoal' ? 'charcoal' : 'oled');
     document.body.classList.toggle('hide-asset-logos', localStorage.getItem('kinetix_pref_hide_logos') === '1');
     document.body.classList.toggle('no-wheel-zoom', localStorage.getItem('kinetix_pref_wheel_zoom') === '0');
+    document.body.classList.toggle('lite-glass', localStorage.getItem('kinetix_pref_liquid_glass') === '0');
   }
 
   function registerServiceWorker() {
@@ -151,10 +160,7 @@ window.KinetixApp = (function () {
         const sb = document.getElementById('splash-brand-name');
         if (sb) sb.textContent = cfg.app_name;
       }
-      if (cfg.announcement) {
-        document.getElementById('announcement-text').textContent = cfg.announcement;
-        document.getElementById('global-announcement').classList.remove('hidden');
-      }
+      renderGlobalAnnouncement(cfg.announcement_cfg || { text: cfg.announcement || '', mode: 'banner', level: 'info' });
       renderWatchlistPromoBanner();
     } catch (_) {}
   }
@@ -425,23 +431,55 @@ window.KinetixApp = (function () {
     renderCatalogSearch('');
   }
 
-  function renderCatalogSearch(q) {
-    const host = document.getElementById('catalog-results-host');
-    if (!host || !window.KinetixUI) return;
-    const matches = window.KinetixUI.searchCatalog(q);
-    host.innerHTML = matches.map(m => `
-      <div class="wl-row" style="padding:10px 6px;" onclick="window.KinetixApp.quickAddCatalogSymbol('${m.symbol}', '${window.KinetixStorage.escapeHtml(m.desc)}', '${window.KinetixStorage.escapeHtml(m.group)}')">
-        <div class="wl-left-cell">
-          ${window.KinetixUI.getAssetLogoHtml(m.symbol, 32)}
-          <div class="wl-sym-meta">
-            <div class="wl-sym-name">${m.symbol}</div>
-            <div class="wl-sym-sub">${window.KinetixStorage.escapeHtml(m.desc)}</div>
+  function buildCatalogRowHtml(m) {
+    const sym = window.KinetixStorage.escapeHtml(m.symbol);
+    const desc = window.KinetixStorage.escapeHtml(m.desc || m.symbol);
+    const grp = window.KinetixStorage.escapeHtml(m.group || 'Cổ phiếu & ETF');
+    return `
+      <div class="tv-wl-row" style="padding:10px 6px;" onclick="window.KinetixApp.quickAddCatalogSymbol('${sym}', '${desc.replace(/'/g, '')}', '${grp.replace(/'/g, '')}')">
+        <div class="tv-wl-left">
+          ${window.KinetixUI.getAssetLogoHtml(m.symbol, 34)}
+          <div style="min-width:0;flex:1;">
+            <div class="tv-wl-sym">${sym} ${m.exchange ? `<small style="font-size:10.5px;color:var(--text-muted);font-weight:500;">${window.KinetixStorage.escapeHtml(m.exchange)}</small>` : ''}</div>
+            <div class="tv-wl-desc">${desc}</div>
           </div>
         </div>
         <span class="chip-btn">+ Thêm</span>
-        <span></span>
-      </div>
-    `).join('') || '<p style="color:var(--text-muted);font-size:13px;">Không có trong gợi ý — bạn có thể thêm thủ công bên dưới.</p>';
+      </div>`;
+  }
+
+  function renderCatalogSearch(q) {
+    const host = document.getElementById('catalog-results-host');
+    if (!host || !window.KinetixUI) return;
+    const trimmed = String(q || '').trim();
+    const localMatches = window.KinetixUI.searchCatalog(trimmed);
+    const seen = new Set(localMatches.map(m => m.symbol.toUpperCase()));
+
+    host.innerHTML = (localMatches.map(buildCatalogRowHtml).join('') || '')
+      + (trimmed.length >= 1 && window.KinetixStorage.getApiBase() ? '<div id="catalog-live-slot" style="padding:8px 4px;font-size:12px;color:var(--text-muted);">Đang tìm thêm mã toàn cầu...</div>' : '');
+
+    if (catalogSearchTimer) clearTimeout(catalogSearchTimer);
+    if (!trimmed || !window.KinetixStorage.getApiBase()) return;
+
+    catalogSearchTimer = setTimeout(async () => {
+      try {
+        const res = await window.KinetixStorage.api(`/api/market/search?q=${encodeURIComponent(trimmed)}`);
+        const slot = document.getElementById('catalog-live-slot');
+        if (!slot) return;
+        const extras = (res.results || []).filter(r => !seen.has(String(r.symbol || '').toUpperCase()));
+        if (extras.length) {
+          slot.innerHTML = `<div style="font-size:11px;font-weight:700;color:var(--promo-cyan);margin:8px 0 4px;letter-spacing:0.04em;">KẾT QUẢ TOÀN CẦU TRỰC TUYẾN</div>`
+            + extras.map(buildCatalogRowHtml).join('');
+        } else if (!localMatches.length) {
+          slot.textContent = 'Không tìm thấy mã phù hợp — bạn vẫn có thể thêm mã thủ công ở ô dưới.';
+        } else {
+          slot.innerHTML = '';
+        }
+      } catch (_) {
+        const slot = document.getElementById('catalog-live-slot');
+        if (slot) slot.innerHTML = '';
+      }
+    }, 260);
   }
 
   function quickAddCatalogSymbol(symbol, desc, groupName) {
@@ -670,7 +708,7 @@ window.KinetixApp = (function () {
       startY = lastY = e.clientY;
       lastT = performance.now();
       velocity = 0;
-      baseOffset = sheet.classList.contains('snap-full') ? 0 : window.innerHeight * 0.34;
+      baseOffset = 0;
       sheet.style.transition = 'none';
     });
 
@@ -681,21 +719,21 @@ window.KinetixApp = (function () {
       velocity = ((e.clientY - lastY) / dt) * 1000;
       lastY = e.clientY;
       lastT = now;
-      let nextY = baseOffset + (e.clientY - startY);
-      if (nextY < 0) nextY = (nextY * 180 * 0.55) / (180 + 0.55 * Math.abs(nextY));
-      sheet.style.transform = `translateY(${nextY}px)`;
+      let delta = e.clientY - startY;
+      if (delta < 0) delta = (delta * 160 * 0.45) / (160 + 0.45 * Math.abs(delta));
+      sheet.style.transform = `translateY(${delta}px)`;
     });
 
     handle.addEventListener('pointerup', () => {
       if (!dragging) return;
       dragging = false;
       sheet.style.transition = '';
-      const currentY = baseOffset + (lastY - startY);
-      const projected = currentY + (velocity / 1000) * (0.99 / (1 - 0.99));
+      const delta = lastY - startY;
+      const projected = delta + (velocity / 1000) * 65;
       sheet.style.transform = '';
-      if (projected > window.innerHeight * 0.54) closeSheet();
-      else if (projected < window.innerHeight * 0.16) sheet.classList.add('snap-full');
-      else sheet.classList.remove('snap-full');
+      if (projected > 110) closeSheet();
+      else if (projected < -55) sheet.classList.add('snap-full');
+      else if (sheet.classList.contains('snap-full') && projected > 45) sheet.classList.remove('snap-full');
     });
   }
 
@@ -1565,8 +1603,22 @@ window.KinetixApp = (function () {
             <svg class="svg-icon svg-icon-sm" style="color:var(--text-muted);" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></svg>
           </div>
           <div style="font-size:15px;font-weight:600;margin-top:6px;">Nạp Ví & Mã Quà</div>
-          <div style="font-size:12px;color:var(--text-secondary);">VietQR tự động 3-5 giây & Đổi Voucher</div>
+          <div style="font-size:12px;color:var(--text-secondary);">Thanh toán tự động 24/24 & Đổi Voucher</div>
         </div>
+      </div>
+
+      <!-- App Download Card (Android APK & PWA 1-Tap) -->
+      <div class="app-download-card" onclick="window.KinetixApp.openAppDownloadSheet()">
+        <div style="display:flex;align-items:center;gap:12px;min-width:0;">
+          <div style="width:42px;height:42px;border-radius:14px;background:rgba(41,98,255,0.22);border:1px solid rgba(96,165,250,0.4);display:flex;align-items:center;justify-content:center;flex-shrink:0;">
+            <svg class="svg-icon" style="color:var(--promo-cyan);" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          </div>
+          <div style="min-width:0;">
+            <div style="font-size:15px;font-weight:700;">Tải Ứng dụng (Android & iOS)</div>
+            <div style="font-size:12px;color:var(--text-secondary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Cài bản App mượt 60FPS · Phiên bản ${window.KinetixStorage.escapeHtml(publicConfig?.apk?.version || '5.0.0')}</div>
+          </div>
+        </div>
+        <span class="btn btn-sm btn-primary">Tải App</span>
       </div>
 
       <!-- Dynamic Cyber Monday / Event Promo Banner (100% Editable by Admin) -->
@@ -1886,6 +1938,13 @@ window.KinetixApp = (function () {
           <div class="menu-list-left"><span>Chủ đề nền</span></div>
           <span style="color:var(--text-secondary);">${theme === 'charcoal' ? 'Xám Than ›' : 'Tối OLED ›'}</span>
         </div>
+        <div class="switch-row" style="padding:12px 4px;">
+          <div>
+            <div style="font-size:14px;">Hiệu ứng Liquid Glass (Kính mờ ánh sáng)</div>
+            <div style="font-size:11.5px;color:var(--text-muted);">Tắt nếu muốn tối ưu pin trên máy đời cũ</div>
+          </div>
+          <input type="checkbox" class="ios-switch" ${localStorage.getItem('kinetix_pref_liquid_glass') !== '0' ? 'checked' : ''} onchange="window.KinetixApp.setPref('liquid_glass', this.checked)">
+        </div>
         <div class="menu-list-row" onclick="window.KinetixApp.openSettingsScreen('watchlist')">
           <div class="menu-list-left"><span>Danh sách theo dõi (Logo, Thang Log)</span></div><span>›</span>
         </div>
@@ -1960,10 +2019,44 @@ window.KinetixApp = (function () {
         <div style="font-size:12.5px;color:var(--text-secondary);">Bấm nút Sentinel trên góc phải → Chọn phương pháp có sẵn hoặc Hồ sơ Huấn luyện riêng của bạn (VD: Elliott hiện đại nâng cao) → Bật theo dõi.</div>
       </div>
       <div class="card">
-        <div style="font-weight:600;margin-bottom:4px;">3. Nạp tiền VietQR bao lâu được cộng?</div>
-        <div style="font-size:12.5px;color:var(--text-secondary);">Chuyển đúng số tiền và đúng mã nội dung đơn hàng, hệ thống tự động đối soát qua SePay/Casso trong 3–5 giây.</div>
+        <div style="font-weight:600;margin-bottom:4px;">3. Thanh toán tự động 24/24 bao lâu được cộng?</div>
+        <div style="font-size:12.5px;color:var(--text-secondary);">Chuyển đúng số tiền và đúng mã nội dung đơn hàng, hệ thống tự động đối soát và kích hoạt 24/24 trong 3–5 giây.</div>
       </div>
     `, true);
+  }
+
+  function openAppDownloadSheet() {
+    const apk = publicConfig?.apk || {};
+    const hasApk = Boolean(apk.download_url);
+    const ver = apk.version || window.__KINETIX_CONFIG__?.VERSION_NAME || '5.0.0';
+    const note = apk.changelog || 'Giao diện Liquid Glass, biểu đồ mượt 60FPS, rung Haptics thật & Quant AI.';
+    openSheet('Tải Ứng dụng Kinetix', `
+      <div class="card" style="text-align:center;padding:18px 16px;">
+        <img src="./logo.png" alt="Kinetix" style="width:56px;height:56px;border-radius:16px;margin-bottom:10px;border:1px solid var(--border-strong);">
+        <div style="font-size:17px;font-weight:700;">Kinetix Terminal v${window.KinetixStorage.escapeHtml(ver)}</div>
+        <p style="font-size:12.5px;color:var(--text-secondary);margin:6px 0 14px;">${window.KinetixStorage.escapeHtml(note)}</p>
+        ${hasApk
+          ? `<a class="btn btn-primary" style="width:100%;text-decoration:none;margin-bottom:10px;" href="${window.KinetixStorage.escapeHtml(apk.download_url)}" target="_blank" rel="noopener">Tải file Android APK (Native)</a>`
+          : `<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">Bản cài đặt Android APK sẽ sẵn sàng tải ngay khi Quản trị viên gắn link phát hành.</div>`}
+        <button class="btn" style="width:100%;" onclick="window.KinetixApp.triggerPwaInstall()">Cài đặt Web App (PWA) lên Màn hình chính</button>
+      </div>
+      <div class="card" style="font-size:12.5px;color:var(--text-secondary);line-height:1.6;">
+        <strong>Hướng dẫn cài nhanh không cần kho ứng dụng:</strong><br>
+        • <strong>Android (Chrome/Brave):</strong> Bấm nút <em>Cài đặt Web App</em> ở trên hoặc menu <strong>⋮ → Cài đặt ứng dụng</strong>.<br>
+        • <strong>iPhone / iPad (Safari):</strong> Bấm biểu tượng <strong>Chia sẻ (↑)</strong> ở thanh đáy → chọn <strong>Thêm vào Màn hình chính</strong>.
+      </div>
+    `);
+  }
+
+  async function triggerPwaInstall() {
+    if (deferredPwaPrompt) {
+      deferredPwaPrompt.prompt();
+      const choice = await deferredPwaPrompt.userChoice;
+      deferredPwaPrompt = null;
+      if (choice?.outcome === 'accepted') toast('Đang cài đặt ứng dụng lên màn hình chính...');
+    } else {
+      toast('Bấm nút Chia sẻ (iOS) hoặc menu ⋮ → "Cài đặt ứng dụng" trên trình duyệt để cài ngay!');
+    }
   }
 
   function openEditProfileSheet() {
@@ -2065,22 +2158,154 @@ window.KinetixApp = (function () {
     }
 
     const isReg = mode === 'register';
+    const requireOtp = publicConfig?.require_email_verification !== false;
+    const eyeBtn = (targetId) => `
+      <button type="button" class="pwd-eye-btn" onclick="window.KinetixApp.togglePwdVisibility('${targetId}', this)" title="Hiện/Ẩn mật khẩu">
+        <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+      </button>`;
+
     body.innerHTML = `
       <div class="auth-centrix-card" style="text-align:left;align-items:stretch;">
-        <div style="text-align:center;margin-bottom:18px;">
-          <div class="auth-squircle-logo" style="width:52px;height:52px;margin:0 auto 12px;"><img src="./logo.png" alt=""></div>
+        <div style="text-align:center;margin-bottom:16px;">
+          <div class="auth-squircle-logo" style="width:52px;height:52px;margin:0 auto 10px;"><img src="./logo.png" alt=""></div>
           <h2 style="margin:0;font-size:22px;">${isReg ? 'Tạo tài khoản mới' : 'Đăng nhập bằng Email'}</h2>
         </div>
-        ${isReg ? '<div class="field"><label>Tên hiển thị</label><input id="auth-name" class="input" placeholder="VD: Nguyễn Bằng"></div>' : ''}
-        <div class="field"><label>Email</label><input id="auth-email" type="email" class="input" placeholder="you@gmail.com"></div>
-        <div class="field"><label>Mật khẩu</label><input id="auth-pass" type="password" class="input" placeholder="Nhập mật khẩu"></div>
-        <button class="btn btn-primary" style="width:100%;height:48px;border-radius:999px;font-size:15px;" onclick="window.KinetixApp.submitAuth('${mode}')">${isReg ? 'Đăng ký ngay' : 'Đăng nhập'}</button>
+        ${isReg ? '<div class="field"><label>Tên hiển thị</label><input id="auth-name" class="input" placeholder="VD: Nguyễn Bằng" oninput="window.KinetixApp.onRegisterPwdInput()"></div>' : ''}
+        <div class="field"><label>Email</label><input id="auth-email" type="email" class="input" placeholder="you@gmail.com" oninput="${isReg ? 'window.KinetixApp.onRegisterPwdInput()' : ''}"></div>
+        <div class="field">
+          <label>Mật khẩu ${isReg ? '(tối thiểu 6 ký tự, tránh 123456 / Tên1234)' : ''}</label>
+          <div class="pwd-field-wrap">
+            <input id="auth-pass" type="password" class="input" placeholder="Nhập mật khẩu" oninput="${isReg ? 'window.KinetixApp.onRegisterPwdInput()' : ''}">
+            ${eyeBtn('auth-pass')}
+          </div>
+          ${isReg ? `
+            <div class="pwd-strength-wrap">
+              <div class="pwd-strength-bars" id="reg-pwd-bars"><span></span><span></span><span></span><span></span></div>
+              <div class="pwd-strength-hint" id="reg-pwd-hint">Nhập tối thiểu 6 ký tự (tránh 123456, 000000, Tên1234...)</div>
+            </div>` : ''}
+        </div>
+        ${isReg ? `
+          <div class="field">
+            <label>Xác nhận mật khẩu lần 2</label>
+            <div class="pwd-field-wrap">
+              <input id="auth-pass2" type="password" class="input" placeholder="Nhập lại mật khẩu để xác nhận" oninput="window.KinetixApp.onRegisterPwdInput()">
+              ${eyeBtn('auth-pass2')}
+            </div>
+            <div class="pwd-strength-hint" id="reg-pwd2-hint"></div>
+          </div>
+          ${requireOtp ? `
+            <div class="field">
+              <label>Mã xác thực Email (6 số · mỗi 5 phút gửi mã mới)</label>
+              <div style="display:flex;gap:8px;align-items:center;">
+                <input id="auth-reg-otp" class="input mono" maxlength="6" placeholder="Nhập 6 số OTP" style="flex:1;">
+                <button type="button" id="btn-send-reg-otp" class="btn btn-sm" style="height:42px;padding:0 14px;" onclick="window.KinetixApp.sendRegisterOtp()">Gửi mã</button>
+              </div>
+            </div>` : ''}
+        ` : ''}
+        <button class="btn btn-primary" style="width:100%;height:48px;font-size:15px;margin-top:4px;" onclick="window.KinetixApp.submitAuth('${mode}')">${isReg ? 'Đăng ký ngay' : 'Đăng nhập'}</button>
         <div style="display:flex;justify-content:space-between;margin-top:14px;">
           <button class="btn btn-sm btn-ghost" onclick="window.KinetixApp.openAuthModal('${isReg ? 'login' : 'register'}')">${isReg ? 'Đã có tài khoản?' : 'Tạo tài khoản mới'}</button>
           <button class="btn btn-sm btn-ghost" onclick="window.KinetixApp.openAuthModal('forgot')">Quên mật khẩu?</button>
         </div>
         <button class="btn btn-ghost" style="margin-top:6px;" onclick="window.KinetixApp.openAuthModal('welcome')">← Quay lại chọn Google</button>
       </div>`;
+
+    if (isReg) {
+      window.KinetixStorage.attachTelexGuard(document.getElementById('auth-name'));
+      syncOtpCooldownButton();
+    }
+  }
+
+  function togglePwdVisibility(inputId, btnEl) {
+    const inp = document.getElementById(inputId);
+    if (!inp) return;
+    const willShow = inp.type === 'password';
+    inp.type = willShow ? 'text' : 'password';
+    if (btnEl) {
+      btnEl.innerHTML = willShow
+        ? '<svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>'
+        : '<svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>';
+    }
+  }
+
+  function onRegisterPwdInput() {
+    const name = document.getElementById('auth-name')?.value || '';
+    const email = document.getElementById('auth-email')?.value || '';
+    const p1 = document.getElementById('auth-pass')?.value || '';
+    const p2 = document.getElementById('auth-pass2')?.value || '';
+    const bars = document.querySelectorAll('#reg-pwd-bars span');
+    const hint = document.getElementById('reg-pwd-hint');
+    const hint2 = document.getElementById('reg-pwd2-hint');
+
+    if (hint && window.KinetixUI) {
+      if (!p1) {
+        bars.forEach(b => { b.style.background = 'rgba(255,255,255,0.12)'; });
+        hint.textContent = 'Nhập tối thiểu 6 ký tự (tránh 123456, 000000, Tên1234...)';
+        hint.style.color = 'var(--text-secondary)';
+      } else {
+        const res = window.KinetixUI.validateStrongPassword(p1, name, email);
+        const col = !res.ok ? 'var(--bear)' : (res.score >= 4 ? 'var(--bull)' : res.score === 3 ? '#22D3EE' : 'var(--warn)');
+        bars.forEach((b, idx) => { b.style.background = idx < res.score ? col : 'rgba(255,255,255,0.12)'; });
+        hint.textContent = res.ok ? `Độ mạnh mật khẩu: ${res.label}` : res.error;
+        hint.style.color = col;
+      }
+    }
+    if (hint2) {
+      if (!p2) { hint2.textContent = ''; }
+      else if (p1 !== p2) { hint2.textContent = 'Mật khẩu xác nhận chưa khớp.'; hint2.style.color = 'var(--bear)'; }
+      else { hint2.textContent = 'Mật khẩu xác nhận đã khớp.'; hint2.style.color = 'var(--bull)'; }
+    }
+  }
+
+  function syncOtpCooldownButton() {
+    if (otpCountdownTimer) clearInterval(otpCountdownTimer);
+    const update = () => {
+      const btn = document.getElementById('btn-send-reg-otp');
+      if (!btn) return;
+      const until = Number(localStorage.getItem('kinetix_reg_otp_until') || 0);
+      const rem = Math.ceil((until - Date.now()) / 1000);
+      if (rem > 0) {
+        btn.disabled = true;
+        const mm = String(Math.floor(rem / 60)).padStart(2, '0');
+        const ss = String(rem % 60).padStart(2, '0');
+        btn.textContent = `Gửi lại (${mm}:${ss})`;
+      } else {
+        btn.disabled = false;
+        btn.textContent = 'Gửi mã';
+        clearInterval(otpCountdownTimer);
+        otpCountdownTimer = null;
+      }
+    };
+    update();
+    otpCountdownTimer = setInterval(update, 1000);
+  }
+
+  async function sendRegisterOtp() {
+    const email = document.getElementById('auth-email')?.value.trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      return toast('Vui lòng nhập đúng định dạng Email trước khi gửi mã.');
+    }
+    const btn = document.getElementById('btn-send-reg-otp');
+    if (btn) { btn.disabled = true; btn.textContent = 'Đang gửi...'; }
+    try {
+      const res = await window.KinetixStorage.api('/api/auth/send-register-otp', {
+        method: 'POST',
+        body: { email }
+      });
+      const cooldownSec = Number(res.cooldown_sec || 300);
+      localStorage.setItem('kinetix_reg_otp_until', String(Date.now() + cooldownSec * 1000));
+      syncOtpCooldownButton();
+      toast(res.message || 'Đã gửi mã xác thực 6 số về Email!');
+    } catch (err) {
+      if (err.data?.retry_after_sec) {
+        localStorage.setItem('kinetix_reg_otp_until', String(Date.now() + Number(err.data.retry_after_sec) * 1000));
+        syncOtpCooldownButton();
+      } else if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Gửi mã';
+      }
+      toast(err.message);
+    }
   }
 
   function closeAuthModal() {
@@ -2092,11 +2317,24 @@ window.KinetixApp = (function () {
     const password = document.getElementById('auth-pass')?.value || '';
     const name = document.getElementById('auth-name')?.value.trim() || '';
     if (!email || !password) return toast('Vui lòng nhập đầy đủ Email và Mật khẩu.');
+    let otp_code = '';
+    if (mode === 'register') {
+      const password2 = document.getElementById('auth-pass2')?.value || '';
+      if (password !== password2) return toast('Mật khẩu xác nhận lần 2 không khớp.');
+      if (window.KinetixUI) {
+        const chk = window.KinetixUI.validateStrongPassword(password, name, email);
+        if (!chk.ok) return toast(chk.error);
+      }
+      if (publicConfig?.require_email_verification !== false) {
+        otp_code = document.getElementById('auth-reg-otp')?.value.trim() || '';
+        if (!/^\d{6}$/.test(otp_code)) return toast('Vui lòng bấm "Gửi mã" và nhập đủ 6 số xác thực từ Email.');
+      }
+    }
     try {
       const endpoint = mode === 'register' ? '/api/auth/register' : '/api/auth/login';
       const res = await window.KinetixStorage.api(endpoint, {
         method: 'POST',
-        body: { email, password, name, device_id: window.KinetixStorage.getDeviceId() }
+        body: { email, password, name, otp_code, device_id: window.KinetixStorage.getDeviceId() }
       });
       window.KinetixStorage.setToken(res.token);
       closeAuthModal();
@@ -2244,9 +2482,9 @@ window.KinetixApp = (function () {
   // VIETQR CHECKOUT, WALLET TOPUP & VOUCHERS
   function openWalletTopupSheet() {
     if (!currentUser) return openAuthModal('welcome');
-    openSheet('Nạp Ví qua VietQR Tự động (3-5 giây)', `
+    openSheet('Nạp Ví · Thanh toán tự động 24/24', `
       <div class="field"><label>Số tiền muốn nạp (VND, tối thiểu 10,000đ)</label><input id="topup-amt" type="number" class="input mono" value="50000" min="10000" step="10000"></div>
-      <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixApp.createVietQrOrder('wallet')">Tạo mã QR Chuyển khoản</button>
+      <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixApp.createVietQrOrder('wallet')">Tạo mã Thanh toán tự động 24/24</button>
     `);
   }
 
@@ -2276,7 +2514,7 @@ window.KinetixApp = (function () {
     openSheet('Thanh toán Gói Dịch vụ', `
       <div class="field"><label>Mã giảm giá (nếu có)</label><input id="chk-voucher" class="input mono" placeholder="Nhập mã giảm giá"></div>
       <div style="display:flex;flex-direction:column;gap:8px;">
-        <button class="btn btn-primary" onclick="window.KinetixApp.createVietQrOrder('plan', '${planId}', ${cycleIndex})">Thanh toán bằng VietQR (Tự duyệt 3-5s)</button>
+        <button class="btn btn-primary" onclick="window.KinetixApp.createVietQrOrder('plan', '${planId}', ${cycleIndex})">Thanh toán tự động 24/24 (Duyệt 3–5 giây)</button>
         <button class="btn" onclick="window.KinetixApp.payPlanWithWallet('${planId}', ${cycleIndex})">Thanh toán bằng Số dư Ví (${Number(currentUser.wallet_balance || 0).toLocaleString()}đ)</button>
       </div>
     `);
@@ -2303,9 +2541,9 @@ window.KinetixApp = (function () {
       const res = await window.KinetixStorage.api('/api/billing/create-order', { method: 'POST', body });
       const o = res.order;
       const isAdm = currentUser && (currentUser.role === 'super_admin' || currentUser.role === 'admin');
-      openSheet(`Quét mã VietQR · ${o.order_code}`, `
+      openSheet(`Thanh toán tự động 24/24 · ${o.order_code}`, `
         <div style="text-align:center;">
-          <img src="${o.qr_url}" alt="VietQR" style="max-width:250px;width:100%;border-radius:12px;background:#fff;padding:8px;">
+          <img src="${o.qr_url}" alt="Mã QR Thanh toán tự động 24/24" style="max-width:250px;width:100%;border-radius:12px;background:#fff;padding:8px;">
           <div class="mono" style="font-size:18px;font-weight:700;color:var(--bull);margin-top:10px;">${Number(o.locked_price).toLocaleString()} VND</div>
           <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">Nội dung CK bắt buộc: <strong class="mono" style="color:var(--text-primary);">${o.order_code}</strong></div>
           <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">${o.bank_code} · ${o.account_no} · ${o.account_name}</div>
@@ -2325,7 +2563,7 @@ window.KinetixApp = (function () {
             if (st) st.innerHTML = '<strong style="color:var(--bull);">Thanh toán thành công! Đã kích hoạt quyền lợi.</strong>';
             await fetchCurrentUser();
             renderAccountView();
-            toast('Thanh toán VietQR thành công!');
+            toast('Thanh toán tự động 24/24 thành công!');
           }
         } catch (_) {}
       }, 3500);
@@ -2337,6 +2575,74 @@ window.KinetixApp = (function () {
       await window.KinetixStorage.api('/api/admin/settings/sandbox-order', { method: 'POST', body: { order_code: orderCode } });
       toast('Sandbox đã duyệt đơn thành công!');
     } catch (err) { toast(err.message); }
+  }
+
+  function renderGlobalAnnouncement(cfg) {
+    const bar = document.getElementById('global-announcement');
+    const txtEl = document.getElementById('announcement-text');
+    const icoEl = document.getElementById('announcement-icon');
+    const ctaBtn = document.getElementById('announcement-cta-btn');
+    if (!bar || !txtEl) return;
+    const text = String(cfg?.text || '').trim();
+    if (!text) {
+      bar.classList.add('hidden');
+      return;
+    }
+    const level = ['info', 'warning', 'danger', 'promo'].includes(cfg.level) ? cfg.level : 'info';
+    const mode = ['banner', 'marquee', 'modal'].includes(cfg.mode) ? cfg.mode : 'banner';
+    const icons = { info: 'i', warning: '!', danger: '⚠', promo: '✦' };
+
+    bar.classList.remove('hidden', 'ann-info', 'ann-warning', 'ann-danger', 'ann-promo');
+    bar.classList.add(`ann-${level}`);
+    if (icoEl) icoEl.textContent = icons[level] || 'i';
+
+    if (mode === 'marquee') {
+      txtEl.innerHTML = `<span class="ann-marquee-track">${window.KinetixStorage.escapeHtml(text)}</span>`;
+    } else {
+      txtEl.textContent = text;
+    }
+
+    if (ctaBtn) {
+      if (cfg.cta_text && cfg.cta_action && cfg.cta_action !== 'none') {
+        ctaBtn.textContent = cfg.cta_text;
+        ctaBtn.classList.remove('hidden');
+      } else {
+        ctaBtn.classList.add('hidden');
+      }
+    }
+
+    if (mode === 'modal') {
+      const seenKey = 'kinetix_ann_seen_' + text.slice(0, 32);
+      if (!sessionStorage.getItem(seenKey)) {
+        sessionStorage.setItem(seenKey, '1');
+        const modal = document.getElementById('announcement-modal');
+        const card = document.getElementById('announcement-modal-card');
+        if (modal && card) {
+          const titleMap = { info: 'Thông báo Hệ thống', warning: 'Lưu ý Quan trọng', danger: 'Thông báo Khẩn cấp', promo: 'Ưu đãi Đặc biệt' };
+          const colMap = { info: 'var(--accent)', warning: 'var(--warn)', danger: 'var(--bear)', promo: 'var(--promo-cyan)' };
+          card.innerHTML = `
+            <div style="width:46px;height:46px;border-radius:50%;margin:0 auto 12px;display:flex;align-items:center;justify-content:center;font-size:20px;font-weight:800;background:${colMap[level]};color:#FFF;">${icons[level]}</div>
+            <h3 style="margin:0 0 8px;font-size:18px;">${titleMap[level]}</h3>
+            <p style="margin:0 0 18px;font-size:14px;color:var(--text-secondary);line-height:1.55;">${window.KinetixStorage.escapeHtml(text)}</p>
+            <div style="display:flex;gap:8px;justify-content:center;">
+              ${cfg.cta_text && cfg.cta_action !== 'none' ? `<button class="btn btn-primary" style="flex:1;" onclick="window.KinetixApp.closeAnnouncementModal();window.KinetixApp.onAnnouncementCtaClick();">${window.KinetixStorage.escapeHtml(cfg.cta_text)}</button>` : ''}
+              <button class="btn" style="flex:1;" onclick="window.KinetixApp.closeAnnouncementModal()">Đã hiểu</button>
+            </div>`;
+          modal.classList.add('open');
+        }
+      }
+    }
+  }
+
+  function closeAnnouncementModal() {
+    document.getElementById('announcement-modal')?.classList.remove('open');
+  }
+
+  function onAnnouncementCtaClick() {
+    const cfg = publicConfig?.announcement_cfg || {};
+    if (cfg.cta_action === 'pricing') openPricingModal();
+    else if (cfg.cta_action === 'download') openAppDownloadSheet();
+    else if (cfg.cta_action === 'url' && cfg.cta_url) window.open(cfg.cta_url, '_blank', 'noopener');
   }
 
   function dismissAnnouncement() {
@@ -2429,6 +2735,13 @@ window.KinetixApp = (function () {
     confirmDeleteAccount,
     openInboxScreen,
     openHelpCenter,
+    openAppDownloadSheet,
+    triggerPwaInstall,
+    closeAnnouncementModal,
+    onAnnouncementCtaClick,
+    togglePwdVisibility,
+    onRegisterPwdInput,
+    sendRegisterOtp,
     openEditProfileSheet,
     saveDisplayName,
     openLegalModal,
