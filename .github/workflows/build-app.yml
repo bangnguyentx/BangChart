@@ -1,4 +1,4 @@
-name: Build Kinetix Terminal Android APK
+name: Build Kinetix Bang Android APK
 
 on:
   push:
@@ -9,11 +9,11 @@ on:
       version_name:
         description: 'App Version Name (e.g., 1.0.0)'
         required: false
-        default: '1.0.0'
+        default: '0.0.6'
       version_code:
         description: 'Android Version Code (integer)'
         required: false
-        default: '100'
+        default: '6'
 
 permissions:
   contents: write
@@ -65,7 +65,7 @@ jobs:
               console.error("Missing www/index.html");
               process.exit(1);
             }
-            const verName = process.env.INPUT_VERSION_NAME || "1.0." + process.env.RUN_NUMBER;
+            const verName = process.env.INPUT_VERSION_NAME || "0.0." + (5 + Number(process.env.RUN_NUMBER));
             const verCode = parseInt(process.env.INPUT_VERSION_CODE || String(100 + Number(process.env.RUN_NUMBER)), 10);
             const apiUrl = (process.env.BACKEND_API_URL || "").replace(/\/+$/, "");
 
@@ -207,16 +207,16 @@ jobs:
         run: |
           mkdir -p dist-apk
           if [ "$HAS_SIGNING" = "true" ] && [ -f android/app/build/outputs/apk/release/app-release.apk ]; then
-            cp android/app/build/outputs/apk/release/app-release.apk "dist-apk/KinetixTerminal-v${APP_VERSION_NAME}-release.apk"
+            cp android/app/build/outputs/apk/release/app-release.apk "dist-apk/KinetixBang-v${APP_VERSION_NAME}-release.apk"
           else
-            cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/KinetixTerminal-v${APP_VERSION_NAME}-debug.apk"
+            cp android/app/build/outputs/apk/debug/app-debug.apk "dist-apk/KinetixBang-v${APP_VERSION_NAME}-debug.apk"
           fi
           ls -lh dist-apk/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: KinetixTerminal-APK-v${{ env.APP_VERSION_NAME }}
+          name: KinetixBang-APK-v${{ env.APP_VERSION_NAME }}
           path: dist-apk/*.apk
           retention-days: 30
 
