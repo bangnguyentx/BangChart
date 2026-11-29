@@ -1,6 +1,6 @@
 {
   "appId": "com.kinetix.terminal",
-  "appName": "Kinetix Terminal",
+  "appName": "Kinetix Bang",
   "webDir": "www",
   "bundledWebRuntime": false,
   "server": {
