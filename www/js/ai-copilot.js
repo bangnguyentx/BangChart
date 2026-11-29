@@ -484,20 +484,54 @@ window.KinetixAI = (function () {
     loadRecentConversations();
   }
 
+  function getAllowedModelsForCurrentUser() {
+    const allModels = window.KinetixApp.getPublicConfig()?.models || [];
+    const user = window.KinetixApp.getCurrentUser?.();
+    if (user && (user.role === 'super_admin' || user.role === 'admin')) return allModels;
+    const allowAi = window.KinetixApp.getFeature('allow_ai', false);
+    if (!allowAi) return [];
+    const allowedList = window.KinetixApp.getFeature('allowed_models', []);
+    if (!Array.isArray(allowedList) || !allowedList.length) return [];
+    if (allowedList.includes('*')) return allModels;
+    return allModels.filter(m => allowedList.includes(m.id) || allowedList.includes(m.model_id));
+  }
+
   function openModelPickerSheet() {
-    const models = window.KinetixApp.getPublicConfig()?.models || [];
+    const models = getAllowedModelsForCurrentUser();
+    if (selectedModelId && !models.some(m => m.id === selectedModelId)) {
+      selectedModelId = '';
+      const btn = document.getElementById('btn-ai-model-label');
+      if (btn) btn.textContent = 'Tự động ⌄';
+    }
+
+    if (!models.length) {
+      window.KinetixApp.openSheet('CHỌN MÔ HÌNH AI', `
+        <div class="card" style="text-align:center;padding:20px 16px;">
+          <div style="font-size:15px;font-weight:700;margin-bottom:6px;">Chưa có mô hình AI khả dụng cho gói hiện tại</div>
+          <p style="font-size:13px;color:var(--text-secondary);margin:0 0 14px;">
+            Gói tài khoản hiện tại của bạn chưa mở quyền dùng Quant AI. Nâng cấp gói để mở khóa ngay các mô hình AI phân tích biểu đồ.
+          </p>
+          <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixApp.closeSheet();window.KinetixApp.openPricingModal();">Xem các gói nâng cấp</button>
+        </div>
+      `);
+      return;
+    }
+
     window.KinetixApp.openSheet('CHỌN MÔ HÌNH AI', `
-      <div class="card" style="padding:10px 12px;cursor:pointer;border-color:${!selectedModelId ? 'var(--accent)' : 'var(--border-subtle)'};" onclick="window.KinetixAI.selectModel('', 'Tự động')">
-        <div style="display:flex;justify-content:space-between;"><strong>Tự động</strong><span>${!selectedModelId ? '✓' : ''}</span></div>
-        <div style="font-size:11.5px;color:var(--text-muted);">Tự chọn model tối ưu nhất đang hoạt động</div>
+      <div class="card" style="padding:12px 14px;cursor:pointer;border-color:${!selectedModelId ? 'var(--accent)' : 'var(--border-subtle)'};" onclick="window.KinetixAI.selectModel('', 'Tự động')">
+        <div style="display:flex;justify-content:space-between;align-items:center;">
+          <strong>Tự động</strong>
+          <span style="color:var(--accent);font-weight:700;">${!selectedModelId ? '✓' : ''}</span>
+        </div>
+        <div style="font-size:12px;color:var(--text-muted);margin-top:2px;">Tự chọn model tối ưu nhất thuộc gói của bạn</div>
       </div>
       ${models.map(m => `
-        <div class="card" style="padding:10px 12px;cursor:pointer;border-color:${selectedModelId === m.id ? 'var(--accent)' : 'var(--border-subtle)'}" onclick="window.KinetixAI.selectModel('${m.id}', '${window.KinetixStorage.escapeHtml(m.display_name)}')">
-          <div style="display:flex;justify-content:space-between;align-items:center;">
-            <strong>${window.KinetixStorage.escapeHtml(m.display_name)}</strong>
-            <span class="mono" style="font-size:11px;color:var(--text-secondary);">x${m.token_multiplier} ${selectedModelId === m.id ? '✓' : ''}</span>
+        <div class="card" style="padding:12px 14px;cursor:pointer;border-color:${selectedModelId === m.id ? 'var(--accent)' : 'var(--border-subtle)'}" onclick="window.KinetixAI.selectModel('${m.id}', '${window.KinetixStorage.escapeHtml(m.display_name)}')">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+            <strong style="min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${window.KinetixStorage.escapeHtml(m.display_name)}</strong>
+            <span class="mono" style="font-size:11.5px;color:var(--text-secondary);flex-shrink:0;">x${m.token_multiplier} ${selectedModelId === m.id ? '<span style="color:var(--accent);font-weight:700;">✓</span>' : ''}</span>
           </div>
-          <div style="font-size:11px;color:var(--text-muted);">${window.KinetixStorage.escapeHtml(m.model_id)}</div>
+          <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">${window.KinetixStorage.escapeHtml(m.model_id)}</div>
         </div>
       `).join('')}
     `);
