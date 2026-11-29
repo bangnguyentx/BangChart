@@ -10,7 +10,7 @@
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./logo.png">
   <link rel="stylesheet" href="./app.css">
-  <script id="kinetix-runtime-config">window.__KINETIX_CONFIG__ = { API_URL: "https://bangchart.nlbo010708.workers.dev", VERSION_NAME: "4.0.0", VERSION_CODE: 400, PLATFORM: "web", DEEP_LINK_SCHEME: "kinetix" };</script>
+  <script id="kinetix-runtime-config">window.__KINETIX_CONFIG__ = { API_URL: "https://bangchart.nlbo010708.workers.dev", VERSION_NAME: "5.0.0", VERSION_CODE: 500, PLATFORM: "web", DEEP_LINK_SCHEME: "kinetix" };</script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -23,10 +23,16 @@
 </div>
 
 <div id="app-shell" data-active-tab="watchlist">
-  <!-- Global Admin Announcement -->
-  <div id="global-announcement" class="hidden">
-    <span id="announcement-text"></span>
-    <button class="btn-ghost btn-sm" onclick="window.KinetixApp.dismissAnnouncement()">Đóng</button>
+  <!-- High-Visibility Liquid Glass Global Announcement -->
+  <div id="global-announcement" class="hidden ann-info">
+    <div class="ann-left">
+      <span class="ann-icon-badge" id="announcement-icon">i</span>
+      <div class="ann-text-wrap" id="announcement-text"></div>
+    </div>
+    <div class="ann-actions">
+      <button id="announcement-cta-btn" class="btn btn-sm btn-primary hidden" onclick="window.KinetixApp.onAnnouncementCtaClick()">Xem ngay</button>
+      <button class="icon-btn btn-ghost" style="width:28px;height:28px;" onclick="window.KinetixApp.dismissAnnouncement()" title="Đóng">✕</button>
+    </div>
   </div>
 
   <!-- Clean Adaptive Top Bar (Zero truncation on small mobile screens) -->
@@ -525,7 +531,7 @@ plot(ta.ema(close, len))</textarea>
       </button>
       <div>
         <div style="font-size:15px;font-weight:600;">Quản trị Admin</div>
-        <div style="font-size:11px;color:var(--text-secondary);">Hệ thống · Gói & So sánh · AI Hội đồng · VietQR · An ninh</div>
+        <div style="font-size:11px;color:var(--text-secondary);">Hệ thống · Gói & So sánh · AI Hội đồng · Thanh toán 24/24 · An ninh</div>
       </div>
     </div>
     <div style="display:flex;gap:6px;">
@@ -539,6 +545,11 @@ plot(ta.ema(close, len))</textarea>
 
 <input type="file" id="hidden-csv-input" accept=".csv,.json,.txt" class="hidden">
 <input type="file" id="hidden-img-input" accept="image/*" class="hidden">
+<!-- Center Liquid Glass Announcement Popup Modal -->
+<div id="announcement-modal" onclick="if(event.target===this) window.KinetixApp.closeAnnouncementModal()">
+  <div class="ann-modal-card" id="announcement-modal-card"></div>
+</div>
+
 <div id="toast-stack"></div>
 
 <script src="./js/storage.js"></script>
