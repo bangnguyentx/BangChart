@@ -6,11 +6,11 @@
   <meta name="theme-color" content="#000000">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-  <title>Kinetix Terminal</title>
+  <title>Kinetix Bang</title>
   <link rel="manifest" href="./manifest.json">
   <link rel="icon" type="image/png" href="./logo.png">
   <link rel="stylesheet" href="./app.css">
-  <script id="kinetix-runtime-config">window.__KINETIX_CONFIG__ = { API_URL: "https://bangchart.nlbo010708.workers.dev", VERSION_NAME: "4.0.0", VERSION_CODE: 400, PLATFORM: "web", DEEP_LINK_SCHEME: "kinetix" };</script>
+  <script id="kinetix-runtime-config">window.__KINETIX_CONFIG__ = { API_URL: "https://bangchart.nlbo010708.workers.dev", VERSION_NAME: "0.0.6", VERSION_CODE: 6, PLATFORM: "web", DEEP_LINK_SCHEME: "kinetix" };</script>
   <script src="https://unpkg.com/lightweight-charts@4.2.1/dist/lightweight-charts.standalone.production.js"></script>
 </head>
 <body>
@@ -18,15 +18,21 @@
 <!-- OLED Entrance Splash Screen -->
 <div id="splash-screen" onclick="this.classList.add('done')">
   <div class="splash-emblem"><img src="./logo.png" alt="Kinetix"></div>
-  <div class="splash-wordmark" id="splash-brand-name">Kinetix Terminal</div>
+  <div class="splash-wordmark" id="splash-brand-name">Kinetix Bang</div>
   <div class="splash-bar"><div class="splash-bar-fill"></div></div>
 </div>
 
 <div id="app-shell" data-active-tab="watchlist">
-  <!-- Global Admin Announcement -->
-  <div id="global-announcement" class="hidden">
-    <span id="announcement-text"></span>
-    <button class="btn-ghost btn-sm" onclick="window.KinetixApp.dismissAnnouncement()">Đóng</button>
+  <!-- High-Visibility Liquid Glass Global Announcement -->
+  <div id="global-announcement" class="hidden ann-info">
+    <div class="ann-left">
+      <span class="ann-icon-badge" id="announcement-icon">i</span>
+      <div class="ann-text-wrap" id="announcement-text"></div>
+    </div>
+    <div class="ann-actions">
+      <button id="announcement-cta-btn" class="btn btn-sm btn-primary hidden" onclick="window.KinetixApp.onAnnouncementCtaClick()">Xem ngay</button>
+      <button class="icon-btn btn-ghost" style="width:28px;height:28px;" onclick="window.KinetixApp.dismissAnnouncement()" title="Đóng">✕</button>
+    </div>
   </div>
 
   <!-- Clean Adaptive Top Bar (Zero truncation on small mobile screens) -->
@@ -34,7 +40,7 @@
     <div class="topbar-left">
       <div class="brand-mark">
         <img id="app-logo-img" src="./logo.png" alt="Kinetix">
-        <span id="app-brand-name">Kinetix</span>
+        <span id="app-brand-name">Kinetix Bang</span>
       </div>
     </div>
     <div class="topbar-right">
@@ -116,7 +122,7 @@
             <div class="tv-chart-title-left" onclick="window.KinetixApp.openMarketStatusSheet()">
               <span id="chart-head-logo"></span>
               <strong id="ohlc-sym" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">Vàng / Đô la Mỹ</strong>
-              <span class="tv-wl-status-dash" title="Trạng thái phiên"></span>
+              <span id="chart-conn-dot" class="conn-dot conn-live" title="Kết nối trực tuyến"></span>
             </div>
             <div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
               <button class="icon-btn btn-ghost" style="width:30px;height:30px;" onclick="window.KinetixApp.openSymbolDetailsSheet()" title="Thông tin mã giao dịch">
@@ -131,8 +137,12 @@
         </div>
 
         <div class="chart-stage-wrap" id="chart-stage-wrap">
-          <div id="chart-container"></div>
-          <canvas id="drawing-canvas"></canvas>
+          <div id="chart-multi-grid" class="chart-multi-grid layout-1">
+            <div class="main-chart-cell">
+              <div id="chart-container"></div>
+              <canvas id="drawing-canvas"></canvas>
+            </div>
+          </div>
 
           <!-- Collapsible Indicator Pill (video_1.mp4 "⌄ 5") -->
           <div class="chart-hud-topleft">
@@ -151,12 +161,24 @@
             <button id="btn-scale-log" class="scale-mini-btn" onclick="window.KinetixChart.toggleLogScale()" title="Thang Logarit (L)">L</button>
           </div>
 
-          <!-- Floating Draggable Favorites Pill -->
+          <!-- Floating Selected Drawing Mini Action Bar (Color / Duplicate / Lock / Delete) -->
+          <div id="obj-mini-bar" class="obj-mini-bar hidden"></div>
+
+          <!-- Floating Draggable Favorites Pill (Magnet + Undo/Redo + Tools) -->
           <div id="fav-draw-pill">
             <span id="fav-drag-handle" class="drag-grip" title="Kéo thanh yêu thích">
               <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><circle cx="9" cy="6" r="1"/><circle cx="15" cy="6" r="1"/><circle cx="9" cy="12" r="1"/><circle cx="15" cy="12" r="1"/><circle cx="9" cy="18" r="1"/><circle cx="15" cy="18" r="1"/></svg>
             </span>
             <div id="fav-tools-slot" style="display:flex;align-items:center;gap:2px;"></div>
+            <button id="btn-magnet-pill" class="fav-tool-btn active" onclick="window.KinetixDrawings.toggleMagnet()" title="Nam châm OHLC">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="m6 15-4-4 6.75-6.77a7.79 7.79 0 0 1 11 11L13 22l-4-4 6.39-6.36a2.14 2.14 0 0 0-3-3L6 15"/></svg>
+            </button>
+            <button id="btn-draw-undo" class="fav-tool-btn" onclick="window.KinetixDrawings.undo()" title="Hoàn tác (Undo)">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+            </button>
+            <button id="btn-draw-redo" class="fav-tool-btn" onclick="window.KinetixDrawings.redo()" title="Làm lại (Redo)">
+              <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M21 7v6h-6"/><path d="M3 17a9 9 0 0 1 9-9 9 9 0 0 1 6 2.3l3 2.7"/></svg>
+            </button>
             <button class="fav-tool-btn" onclick="window.KinetixDrawings.clearTool()" title="Con trỏ">
               <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="m3 3 7.07 16.97 2.51-7.39 7.39-2.51L3 3z"/></svg>
             </button>
@@ -261,6 +283,12 @@
                   <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
                 </button>
                 <button class="vq-model-pill" onclick="window.KinetixAI.openModelPickerSheet()" id="btn-ai-model-label">Tự động ⌄</button>
+                <div class="thinking-btn-wrap">
+                  <button id="btn-ai-thinking" class="thinking-circle-btn lvl-medium" onclick="window.KinetixAI.toggleThinkingPopover(event)" title="Mức độ suy nghĩ: Sâu">
+                    <svg class="svg-icon svg-icon-sm" viewBox="0 0 24 24"><path d="M12 2a7 7 0 0 0-4 12.7V17a2 2 0 0 0 2 2h4a2 2 0 0 0 2-2v-2.3A7 7 0 0 0 12 2Z"/><path d="M9 22h6"/></svg>
+                  </button>
+                  <div id="ai-thinking-popover" class="thinking-popover hidden"></div>
+                </div>
               </div>
               <div style="display:flex;align-items:center;gap:6px;">
                 <button id="btn-ai-voice" class="icon-btn btn-ghost" style="width:32px;height:32px;" onclick="window.KinetixAI.toggleVoice()" title="Giọng nói">
@@ -525,7 +553,7 @@ plot(ta.ema(close, len))</textarea>
       </button>
       <div>
         <div style="font-size:15px;font-weight:600;">Quản trị Admin</div>
-        <div style="font-size:11px;color:var(--text-secondary);">Hệ thống · Gói & So sánh · AI Hội đồng · VietQR · An ninh</div>
+        <div style="font-size:11px;color:var(--text-secondary);">Hệ thống · Gói & So sánh · AI Hội đồng · Thanh toán 24/24 · An ninh</div>
       </div>
     </div>
     <div style="display:flex;gap:6px;">
@@ -539,6 +567,16 @@ plot(ta.ema(close, len))</textarea>
 
 <input type="file" id="hidden-csv-input" accept=".csv,.json,.txt" class="hidden">
 <input type="file" id="hidden-img-input" accept="image/*" class="hidden">
+<!-- Center Liquid Glass Announcement Popup Modal -->
+<div id="announcement-modal" onclick="if(event.target===this) window.KinetixApp.closeAnnouncementModal()">
+  <div class="ann-modal-card" id="announcement-modal-card"></div>
+</div>
+
+<!-- Unified Liquid Glass Dialog Modal (Zero ugly browser prompt/confirm!) -->
+<div id="ktx-dialog-modal" class="ktx-dialog-backdrop">
+  <div class="ktx-dialog-card" id="ktx-dialog-card"></div>
+</div>
+
 <div id="toast-stack"></div>
 
 <script src="./js/storage.js"></script>
