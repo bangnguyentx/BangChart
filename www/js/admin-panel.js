@@ -113,7 +113,7 @@ window.KinetixAdmin = (function () {
 
     body.innerHTML = `
       <div class="card">
-        <div class="card-title">Cấu hình Thanh toán VietQR Tự động (SePay / Casso)</div>
+        <div class="card-title">Cấu hình Thanh toán tự động 24/24 (Cổng đối soát SePay / Casso)</div>
         <div class="grid-2">
           <div class="field">
             <label>Mã Ngân hàng</label>
@@ -140,7 +140,7 @@ window.KinetixAdmin = (function () {
         </div>
         <div style="display:flex;gap:8px;margin-top:12px;flex-wrap:wrap;">
           <button class="btn btn-primary" onclick="window.KinetixAdmin.savePaymentSettings()">Lưu cấu hình Thanh toán</button>
-          <button class="btn" onclick="window.KinetixAdmin.testVietQr()">Test tạo QR (10,000đ)</button>
+          <button class="btn" onclick="window.KinetixAdmin.testVietQr()">Test tạo mã QR 24/24 (10,000đ)</button>
         </div>
         <div id="adm-test-qr-box" style="margin-top:12px;"></div>
       </div>
@@ -363,11 +363,11 @@ window.KinetixAdmin = (function () {
 
   function openPlanEditor(planId) {
     const plan = (window._admPlans || []).find(p => p.id === planId) || {
-      id: '', slug: '', name: '', description: '', badge_text: 'Lên tới 70%', rank: 1, accent_color: '#18D8F8',
+      id: '', slug: '', name: '', description: '', badge_text: 'Giảm 40%', rank: 1, accent_color: '#18D8F8',
       bg_media_id: '', bg_image_url: '',
       prices: [
-        { label: 'Hàng tháng', days: 30, price_vnd: 499000, original_price_vnd: 699000 },
-        { label: 'Hàng năm', days: 365, price_vnd: 3990000, original_price_vnd: 8388000 }
+        { label: 'Hàng tháng', days: 30, price_vnd: 299000 },
+        { label: 'Hàng năm', days: 365, price_vnd: 2152000, original_price_vnd: 3588000 }
       ],
       features: {
         charts_per_tab: 8, saved_layouts: '∞', historical_bars: '20K', parallel_connections: 50,
@@ -382,8 +382,27 @@ window.KinetixAdmin = (function () {
       }
     };
     const f = plan.features || {};
-    const pricesText = (plan.prices || []).map(p => `${p.label}|${p.days}|${p.price_vnd}|${p.original_price_vnd || ''}`).join('\n');
-    const allowedModelsStr = Array.isArray(f.allowed_models) ? f.allowed_models.join(',') : '*';
+    const prices = plan.prices || [];
+    const mCycle = prices.find(p => p.days >= 25 && p.days <= 35) || prices[0];
+    const monthlyPrice = Number(mCycle?.price_vnd || 299000);
+    const qCycle = prices.find(p => p.days >= 80 && p.days <= 100);
+    const hCycle = prices.find(p => p.days >= 170 && p.days <= 190);
+    const yCycle = prices.find(p => p.days >= 350);
+
+    const calcPct = (cyc, months) => {
+      if (!cyc || !monthlyPrice) return 0;
+      const base = monthlyPrice * months;
+      if (base <= 0) return 0;
+      return Math.max(0, Math.min(95, Math.round((1 - Number(cyc.price_vnd) / base) * 100)));
+    };
+
+    const pct3m = qCycle ? calcPct(qCycle, 3) : 10;
+    const pct6m = hCycle ? calcPct(hCycle, 6) : 20;
+    const pct12m = yCycle ? calcPct(yCycle, 12) : 40;
+
+    const allModels = window._admModels || [];
+    const allowedArr = Array.isArray(f.allowed_models) ? f.allowed_models : [];
+    const allowAllModels = allowedArr.includes('*');
 
     const valueRows = window.KinetixUI.COMPARISON_ROWS.filter(r => r.type === 'value');
     const boolRows = window.KinetixUI.COMPARISON_ROWS.filter(r => r.type === 'bool');
@@ -394,14 +413,14 @@ window.KinetixAdmin = (function () {
       <div class="grid-2">
         <div class="field"><label>Tên gói (VD: Essential, Plus, Premium, Ultimate)</label><input id="pe-name" class="input" value="${window.KinetixStorage.escapeHtml(plan.name)}"></div>
         <div class="field"><label>Hạng gói (Rank — chống hạ cấp ngược)</label><input id="pe-rank" type="number" class="input" value="${plan.rank}" ${plan.id === 'free' ? 'disabled' : ''}></div>
-        <div class="field"><label>Nhãn ưu đãi gói (VD: Lên tới 70%)</label><input id="pe-badge" class="input" value="${window.KinetixStorage.escapeHtml(plan.badge_text || '')}"></div>
-        <div class="field"><label>Màu sắc chủ đạo của Gói</label><input id="pe-accent" type="color" class="input" style="height:40px;padding:4px;" value="${plan.accent_color || '#18D8F8'}"></div>
+        <div class="field"><label>Nhãn ưu đãi gói (VD: Giảm 40%, Lên tới 70%)</label><input id="pe-badge" class="input" value="${window.KinetixStorage.escapeHtml(plan.badge_text || '')}"></div>
+        <div class="field"><label>Màu sắc chủ đạo của Gói</label><input id="pe-accent" type="color" class="input" style="height:42px;padding:4px;" value="${plan.accent_color || '#18D8F8'}"></div>
       </div>
       <div class="field"><label>Mô tả ngắn</label><input id="pe-desc" class="input" value="${window.KinetixStorage.escapeHtml(plan.description || '')}"></div>
 
       <div class="card" style="padding:12px;">
         <div style="font-size:12px;font-weight:600;margin-bottom:8px;">Ảnh nền Premium cho Gói (Upload WebP <=180KB HOẶC dán URL ngoài)</div>
-        <div style="display:flex;gap:8px;margin-bottom:8px;">
+        <div style="display:flex;gap:8px;margin-bottom:8px;flex-wrap:wrap;">
           <input type="file" id="pe-bg-file" accept="image/*" class="hidden" onchange="window.KinetixAdmin.uploadPlanBg(this)">
           <button class="btn btn-sm" onclick="document.getElementById('pe-bg-file').click()">Upload ảnh nén WebP</button>
           <span id="pe-bg-status" style="font-size:11px;color:var(--text-secondary);align-self:center;">${plan.bg_media_id ? 'Media ID: ' + plan.bg_media_id : 'Chưa upload'}</span>
@@ -410,13 +429,47 @@ window.KinetixAdmin = (function () {
       </div>
 
       ${plan.id !== 'free' ? `
-        <div class="field">
-          <label>Bảng giá chu kỳ (mỗi dòng: Tên chu kỳ|Số ngày|Giá bán VND|Giá gốc gạch ngang tùy chọn)</label>
-          <textarea id="pe-prices" class="textarea mono">${pricesText}</textarea>
+        <div class="card" style="padding:14px;">
+          <div style="font-size:13px;font-weight:700;margin-bottom:8px;color:var(--promo-cyan);">Tự động tính Giá Bán & Chiết khấu Chu kỳ</div>
+          <div class="field">
+            <label>Giá bán 1 tháng (VND) — Chỉ cần nhập ô này, mọi chu kỳ khác tự tính!</label>
+            <input id="pe-price-1m" type="number" step="1000" min="10000" class="input mono" value="${monthlyPrice}" oninput="window.KinetixAdmin.updateAutoPricePreview()">
+          </div>
+          <div class="grid-3">
+            <div class="field">
+              <label style="display:flex;align-items:center;gap:6px;"><input id="pe-en-3m" type="checkbox" ${qCycle ? 'checked' : ''} onchange="window.KinetixAdmin.updateAutoPricePreview()"> Gói 3 tháng (-%)</label>
+              <input id="pe-pct-3m" type="number" min="0" max="90" class="input mono" value="${pct3m}" oninput="window.KinetixAdmin.updateAutoPricePreview()">
+            </div>
+            <div class="field">
+              <label style="display:flex;align-items:center;gap:6px;"><input id="pe-en-6m" type="checkbox" ${hCycle ? 'checked' : ''} onchange="window.KinetixAdmin.updateAutoPricePreview()"> Gói 6 tháng (-%)</label>
+              <input id="pe-pct-6m" type="number" min="0" max="90" class="input mono" value="${pct6m}" oninput="window.KinetixAdmin.updateAutoPricePreview()">
+            </div>
+            <div class="field">
+              <label style="display:flex;align-items:center;gap:6px;"><input id="pe-en-12m" type="checkbox" ${yCycle || !prices.length ? 'checked' : ''} onchange="window.KinetixAdmin.updateAutoPricePreview()"> Gói 1 năm (-%)</label>
+              <input id="pe-pct-12m" type="number" min="0" max="95" class="input mono" value="${pct12m}" oninput="window.KinetixAdmin.updateAutoPricePreview()">
+            </div>
+          </div>
+          <div id="pe-auto-price-preview" class="auto-price-preview mono"></div>
         </div>` : ''}
 
       <div class="card" style="padding:12px;">
-        <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;color:var(--promo-cyan);">1. Chỉ số Định lượng trên Bảng So Sánh (Số hoặc chữ như 5K, 20K, ∞)</div>
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;color:var(--promo-cyan);">1. Quyền sử dụng Model AI (Tích chọn 1 chạm — ẩn hoàn toàn model không chọn)</div>
+        <div class="switch-row">
+          <span><strong>Cho phép tất cả Model đang bật (*)</strong></span>
+          <input id="pe-all-models" type="checkbox" class="ios-switch" ${allowAllModels ? 'checked' : ''} onchange="document.getElementById('pe-model-checklist').classList.toggle('hidden', this.checked)">
+        </div>
+        <div id="pe-model-checklist" class="${allowAllModels ? 'hidden' : ''}" style="margin-top:6px;">
+          ${allModels.length ? allModels.map(m => `
+            <div class="switch-row">
+              <span style="font-size:12.5px;">${window.KinetixStorage.escapeHtml(m.display_name)} <small class="mono" style="color:var(--text-muted);">(${window.KinetixStorage.escapeHtml(m.model_id)})</small></span>
+              <input type="checkbox" class="ios-switch" data-pe-mdl="${m.id}" ${allowedArr.includes(m.id) || allowedArr.includes(m.model_id) ? 'checked' : ''}>
+            </div>
+          `).join('') : '<div style="font-size:12px;color:var(--text-muted);padding:6px 0;">Chưa có Model nào trong tab API & Model.</div>'}
+        </div>
+      </div>
+
+      <div class="card" style="padding:12px;">
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:8px;color:var(--promo-cyan);">2. Chỉ số Định lượng trên Bảng So Sánh (Số hoặc 5K, 20K, ∞)</div>
         <div class="grid-2">
           ${valueRows.map(r => `
             <div class="field">
@@ -429,7 +482,7 @@ window.KinetixAdmin = (function () {
       </div>
 
       <div class="card" style="padding:12px;">
-        <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;color:var(--promo-cyan);">2. Công tắc Tính năng Bật/Tắt (Đồng bộ trực tiếp Bảng So Sánh & Quyền thật)</div>
+        <div style="font-size:12.5px;font-weight:600;margin-bottom:6px;color:var(--promo-cyan);">3. Công tắc Tính năng Bật/Tắt (Đồng bộ Bảng So Sánh & Quyền thật)</div>
         ${boolRows.map(r => `
           <div class="switch-row">
             <span style="font-size:13px;">${window.KinetixStorage.escapeHtml(r.label)}</span>
@@ -441,12 +494,38 @@ window.KinetixAdmin = (function () {
         <div class="switch-row"><span style="font-size:13px;">Nhật ký giao dịch chụp chart</span><input type="checkbox" class="ios-switch" data-pf-bool="allow_journal" ${f.allow_journal !== false ? 'checked' : ''}></div>
       </div>
 
-      <div class="field">
-        <label>Danh sách Model AI được phép (* = tất cả, hoặc model_id cách dấu phẩy)</label>
-        <input id="pe-models" class="input mono" value="${window.KinetixStorage.escapeHtml(allowedModelsStr)}">
-      </div>
       <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixAdmin.savePlanEditor()">Lưu Gói & Cập nhật Bảng So Sánh</button>
     `, true);
+
+    if (plan.id !== 'free') updateAutoPricePreview();
+  }
+
+  function computePricesFromEditor() {
+    const p1m = Math.max(10000, Math.round(Number(document.getElementById('pe-price-1m')?.value || 0)));
+    const out = [{ label: 'Hàng tháng', days: 30, price_vnd: p1m }];
+    const addCycle = (enId, pctId, label, months, days) => {
+      if (!document.getElementById(enId)?.checked) return;
+      const pct = Math.max(0, Math.min(95, Number(document.getElementById(pctId)?.value || 0)));
+      const orig = p1m * months;
+      const sale = Math.max(10000, Math.round((orig * (100 - pct)) / 100 / 1000) * 1000);
+      out.push({ label, days, price_vnd: sale, original_price_vnd: orig > sale ? orig : undefined, discount_pct: pct });
+    };
+    addCycle('pe-en-3m', 'pe-pct-3m', '3 Tháng', 3, 90);
+    addCycle('pe-en-6m', 'pe-pct-6m', '6 Tháng', 6, 180);
+    addCycle('pe-en-12m', 'pe-pct-12m', 'Hàng năm (12 Tháng)', 12, 365);
+    return out;
+  }
+
+  function updateAutoPricePreview() {
+    const box = document.getElementById('pe-auto-price-preview');
+    if (!box) return;
+    const list = computePricesFromEditor();
+    box.innerHTML = list.map(c => {
+      const months = c.days >= 350 ? 12 : c.days >= 170 ? 6 : c.days >= 80 ? 3 : 1;
+      const perM = Math.round(c.price_vnd / months);
+      const save = c.original_price_vnd ? (c.original_price_vnd - c.price_vnd) : 0;
+      return `<div>• <strong>${c.label}:</strong> <span style="color:var(--bull);">${c.price_vnd.toLocaleString()}đ</span>${c.original_price_vnd ? ` <span style="text-decoration:line-through;opacity:0.6;">${c.original_price_vnd.toLocaleString()}đ</span> (Giảm ${c.discount_pct}%, tiết kiệm ${save.toLocaleString()}đ ≈ ${perM.toLocaleString()}đ/tháng)` : ''}</div>`;
+    }).join('');
   }
 
   async function uploadPlanBg(inputEl) {
@@ -481,20 +560,18 @@ window.KinetixAdmin = (function () {
       features[k] = /^\d+$/.test(v) ? Number(v) : v;
     });
     features.max_devices = Number(document.getElementById('pe-max-dev').value || 2);
-    features.allowed_models = document.getElementById('pe-models').value.split(',').map(s => s.trim()).filter(Boolean);
 
-    const prices = [];
-    const pricesEl = document.getElementById('pe-prices');
-    if (pricesEl) {
-      for (const line of pricesEl.value.split(/\r?\n/).filter(Boolean)) {
-        const [label, days, price, orig] = line.split('|').map(s => (s || '').trim());
-        if (label && Number(days) > 0 && Number(price) > 0) {
-          const item = { label, days: Number(days), price_vnd: Number(price) };
-          if (orig && Number(orig) > Number(price)) item.original_price_vnd = Number(orig);
-          prices.push(item);
-        }
-      }
+    if (document.getElementById('pe-all-models')?.checked) {
+      features.allowed_models = ['*'];
+    } else {
+      const picked = [];
+      document.querySelectorAll('[data-pe-mdl]').forEach(el => {
+        if (el.checked) picked.push(el.dataset.peMdl);
+      });
+      features.allowed_models = picked;
     }
+
+    const prices = id === 'free' ? [] : computePricesFromEditor();
 
     await window.KinetixStorage.api('/api/admin/plans', {
       method: 'POST',
@@ -512,7 +589,7 @@ window.KinetixAdmin = (function () {
       }
     });
     window.KinetixApp.closeSheet();
-    window.KinetixApp.toast('Đã lưu gói dịch vụ & bảng so sánh!');
+    window.KinetixApp.toast('Đã lưu gói dịch vụ & tự động cập nhật giá!');
     loadTab('plans');
   }
 
@@ -897,11 +974,17 @@ window.KinetixAdmin = (function () {
     loadTab('security');
   }
 
-  // TAB 9: SYSTEM, OAUTH, EMAIL, BACKEND WORKER URL (ADMIN-ONLY!)
+  // TAB 9: SYSTEM, ANNOUNCEMENT ENGINE, EMAIL OTP SWITCH, APK DOWNLOAD, OAUTH GUARD & BACKEND URL
   async function renderSystemTab(body) {
     const res = await window.KinetixStorage.api('/api/admin/settings');
     const s = res.settings;
+    const g = s.general || {};
     const currentApiUrl = window.KinetixStorage.getApiBase();
+    const oauthClientId = s.oauth?.google_client_id || '';
+    const badClientIdWarn = oauthClientId.startsWith('GOCSPX-')
+      ? '<div style="margin-bottom:10px;padding:10px 12px;border-radius:12px;background:var(--bear-soft);border:1px solid var(--bear);color:#FCA5A5;font-size:12.5px;"><strong>Cảnh báo cấu hình:</strong> Bạn đang dán chuỗi <code>GOCSPX-...</code> (là Client Secret) vào ô <strong>Google Client ID</strong>! Client ID đúng phải có đuôi <code>.apps.googleusercontent.com</code>.</div>'
+      : '';
+
     body.innerHTML = `
       <div class="card">
         <div class="card-title">Máy chủ Backend (Chỉ hiện đối với Admin)</div>
@@ -912,20 +995,63 @@ window.KinetixAdmin = (function () {
       </div>
 
       <div class="card">
-        <div class="card-title">Thương hiệu, Thông báo & Chế độ Bảo trì</div>
+        <div class="card-title">Thanh Thông báo Toàn App (Liquid Glass Nổi bật)</div>
+        <div class="field"><label>Nội dung thông báo (để trống = ẩn hoàn toàn)</label><input id="sys-ann" class="input" value="${window.KinetixStorage.escapeHtml(g.announcement || '')}" placeholder="VD: Bảo trì nâng cấp cổng Google 10 phút hoặc Sự kiện giảm giá mới..."></div>
         <div class="grid-2">
-          <div class="field"><label>Tên Ứng dụng</label><input id="sys-app-name" class="input" value="${window.KinetixStorage.escapeHtml(s.general.app_name || '')}"></div>
-          <div class="field"><label>Thông báo toàn app (để trống = ẩn)</label><input id="sys-ann" class="input" value="${window.KinetixStorage.escapeHtml(s.general.announcement || '')}"></div>
+          <div class="field"><label>Kiểu hiển thị</label>
+            <select id="sys-ann-mode" class="select">
+              <option value="banner" ${g.announcement_mode === 'banner' ? 'selected' : ''}>Thanh kính nổi Liquid Glass (Dưới Top Bar)</option>
+              <option value="marquee" ${g.announcement_mode === 'marquee' ? 'selected' : ''}>Dải chạy chữ Marquee liên tục</option>
+              <option value="modal" ${g.announcement_mode === 'modal' ? 'selected' : ''}>Popup nổi bật giữa màn hình + Thanh nổi</option>
+            </select>
+          </div>
+          <div class="field"><label>Mức độ & Màu sắc nổi bật</label>
+            <select id="sys-ann-level" class="select">
+              <option value="info" ${g.announcement_level === 'info' ? 'selected' : ''}>Tin mới (Xanh dương)</option>
+              <option value="warning" ${g.announcement_level === 'warning' ? 'selected' : ''}>Cảnh báo (Vàng cam)</option>
+              <option value="danger" ${g.announcement_level === 'danger' ? 'selected' : ''}>Khẩn cấp / Sự cố (Đỏ nổi bật)</option>
+              <option value="promo" ${g.announcement_level === 'promo' ? 'selected' : ''}>Ưu đãi / Sự kiện (Cực quang Cyan)</option>
+            </select>
+          </div>
+          <div class="field"><label>Chữ nút hành động tùy chọn (VD: Xem ngay)</label><input id="sys-ann-cta" class="input" value="${window.KinetixStorage.escapeHtml(g.announcement_cta_text || '')}" placeholder="Để trống nếu không cần nút"></div>
+          <div class="field"><label>Hành động khi bấm nút</label>
+            <select id="sys-ann-act" class="select">
+              <option value="none" ${g.announcement_cta_action === 'none' ? 'selected' : ''}>Không có</option>
+              <option value="pricing" ${g.announcement_cta_action === 'pricing' ? 'selected' : ''}>Mở Trang Nâng cấp Gói</option>
+              <option value="download" ${g.announcement_cta_action === 'download' ? 'selected' : ''}>Mở mục Tải App</option>
+              <option value="url" ${g.announcement_cta_action === 'url' ? 'selected' : ''}>Mở đường dẫn ngoài</option>
+            </select>
+          </div>
         </div>
-        <div class="switch-row"><span>Bật Chế độ Bảo trì (Chặn user thường, Admin vẫn vào bình thường)</span><input id="sys-maint" type="checkbox" class="ios-switch" ${s.general.maintenance_mode ? 'checked' : ''}></div>
-        <div class="field" style="margin-top:8px;"><label>Tin nhắn bảo trì</label><input id="sys-maint-msg" class="input" value="${window.KinetixStorage.escapeHtml(s.general.maintenance_message || '')}"></div>
+        <div class="field"><label>URL đích (nếu chọn Mở đường dẫn ngoài)</label><input id="sys-ann-url" class="input mono" value="${window.KinetixStorage.escapeHtml(g.announcement_cta_url || '')}" placeholder="https://..."></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Mục Tải Ứng Dụng (Android APK) hiển thị trong Menu</div>
+        <div class="grid-2">
+          <div class="field"><label>Link tải trực tiếp file .APK (GitHub Releases...)</label><input id="sys-apk-url" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_download_url || '')}" placeholder="https://github.com/.../releases/latest/download/app.apk"></div>
+          <div class="field"><label>Phiên bản APK hiển thị</label><input id="sys-apk-ver" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_version || '5.0.0')}"></div>
+        </div>
+        <div class="field"><label>Ghi chú phiên bản (Changelog)</label><input id="sys-apk-note" class="input" value="${window.KinetixStorage.escapeHtml(g.apk_changelog || '')}"></div>
+      </div>
+
+      <div class="card">
+        <div class="card-title">Thương hiệu, Xác thực Đăng ký & Bảo trì</div>
+        <div class="field"><label>Tên Ứng dụng</label><input id="sys-app-name" class="input" value="${window.KinetixStorage.escapeHtml(g.app_name || '')}"></div>
+        <div class="switch-row">
+          <span>Bắt buộc gửi mã OTP xác thực Email khi đăng ký thường (mỗi 5 phút/lần)</span>
+          <input id="sys-req-otp" type="checkbox" class="ios-switch" ${g.require_email_verification !== false ? 'checked' : ''}>
+        </div>
+        <div class="switch-row"><span>Bật Chế độ Bảo trì (Chặn user thường, Admin vẫn vào bình thường)</span><input id="sys-maint" type="checkbox" class="ios-switch" ${g.maintenance_mode ? 'checked' : ''}></div>
+        <div class="field" style="margin-top:8px;"><label>Tin nhắn bảo trì</label><input id="sys-maint-msg" class="input" value="${window.KinetixStorage.escapeHtml(g.maintenance_message || '')}"></div>
       </div>
 
       <div class="card">
         <div class="card-title">Google OAuth 2.0 (Web & Android APK)</div>
+        ${badClientIdWarn}
         <div class="grid-2">
-          <div class="field"><label>Google Client ID</label><input id="sys-g-cid" class="input mono" value="${window.KinetixStorage.escapeHtml(s.oauth.google_client_id || '')}"></div>
-          <div class="field"><label>Google Client Secret</label><input id="sys-g-sec" type="password" class="input mono" value="${window.KinetixStorage.escapeHtml(s.oauth.google_client_secret || '')}"></div>
+          <div class="field"><label>Google Client ID (đuôi .apps.googleusercontent.com)</label><input id="sys-g-cid" class="input mono" value="${window.KinetixStorage.escapeHtml(oauthClientId)}" placeholder="xxxx.apps.googleusercontent.com"></div>
+          <div class="field"><label>Google Client Secret (bắt đầu bằng GOCSPX-...)</label><input id="sys-g-sec" type="password" class="input mono" value="${window.KinetixStorage.escapeHtml(s.oauth.google_client_secret || '')}" placeholder="GOCSPX-..."></div>
         </div>
       </div>
 
@@ -970,18 +1096,36 @@ window.KinetixAdmin = (function () {
   }
 
   async function saveSystemSettings() {
+    const gCid = document.getElementById('sys-g-cid').value.trim();
+    const gSec = document.getElementById('sys-g-sec').value.trim();
+    if (gCid && gCid.startsWith('GOCSPX-')) {
+      return window.KinetixApp.toast('Lỗi: Bạn đang dán nhầm Client Secret (GOCSPX-...) vào ô Google Client ID! Hãy kiểm tra lại trên Google Cloud Console.');
+    }
+    if (gSec && gSec.endsWith('.apps.googleusercontent.com')) {
+      return window.KinetixApp.toast('Lỗi: Bạn đang dán nhầm Client ID vào ô Google Client Secret!');
+    }
+
     await window.KinetixStorage.api('/api/admin/settings', {
       method: 'PUT',
       body: {
         general: {
           app_name: document.getElementById('sys-app-name').value.trim() || 'Kinetix Terminal',
           announcement: document.getElementById('sys-ann').value.trim(),
+          announcement_mode: document.getElementById('sys-ann-mode').value,
+          announcement_level: document.getElementById('sys-ann-level').value,
+          announcement_cta_text: document.getElementById('sys-ann-cta').value.trim(),
+          announcement_cta_action: document.getElementById('sys-ann-act').value,
+          announcement_cta_url: document.getElementById('sys-ann-url').value.trim(),
+          require_email_verification: document.getElementById('sys-req-otp').checked,
+          apk_download_url: document.getElementById('sys-apk-url').value.trim(),
+          apk_version: document.getElementById('sys-apk-ver').value.trim() || '5.0.0',
+          apk_changelog: document.getElementById('sys-apk-note').value.trim(),
           maintenance_mode: document.getElementById('sys-maint').checked,
           maintenance_message: document.getElementById('sys-maint-msg').value.trim()
         },
         oauth: {
-          google_client_id: document.getElementById('sys-g-cid').value.trim(),
-          google_client_secret: document.getElementById('sys-g-sec').value.trim()
+          google_client_id: gCid,
+          google_client_secret: gSec
         },
         email: {
           gas_relay_url: document.getElementById('sys-gas-url').value.trim(),
@@ -1028,7 +1172,7 @@ window.KinetixAdmin = (function () {
   return {
     open, close, switchTab, reloadCurrentTab, copyText,
     savePaymentSettings, testVietQr, uploadPromoBg, savePromoAndTrial,
-    applyFreePreset, seedTradingViewPlans, openPlanEditor, uploadPlanBg, savePlanEditor, deletePlan,
+    applyFreePreset, seedTradingViewPlans, openPlanEditor, updateAutoPricePreview, uploadPlanBg, savePlanEditor, deletePlan,
     createVoucher, deleteVoucher,
     saveProvider, scanProviderModels, deleteProvider, saveModel, deleteModel, saveEnsembleModels,
     userAction, savePineMode, moderatePine, addMacroEvent, deleteMacroEvent,
