@@ -78,11 +78,31 @@ window.KinetixAdmin = (function () {
     }
   }
 
-  // TAB 1: OVERVIEW
+  // TAB 1: OVERVIEW + 1-CLICK SYSTEM HEALTH CHECK
   async function renderOverview(body) {
-    const data = await window.KinetixStorage.api('/api/admin/overview');
+    const [data, hcRes] = await Promise.all([
+      window.KinetixStorage.api('/api/admin/overview'),
+      window.KinetixStorage.api('/api/admin/health-check').catch(() => ({ checks: [] }))
+    ]);
     const s = data.stats || {};
+    const checks = hcRes.checks || [];
     body.innerHTML = `
+      <div class="card">
+        <div class="card-title">
+          <span>Chẩn đoán Hệ thống (System Health Check)</span>
+          <button class="btn btn-sm btn-primary" onclick="window.KinetixAdmin.reloadCurrentTab()">Kiểm tra lại</button>
+        </div>
+        ${checks.map(c => `
+          <div class="hc-row">
+            <div style="min-width:0;">
+              <div style="font-size:13.5px;font-weight:600;">${window.KinetixStorage.escapeHtml(c.name)}</div>
+              <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">${window.KinetixStorage.escapeHtml(c.detail)}</div>
+            </div>
+            <span class="hc-pill hc-${c.status}">${c.status === 'ok' ? 'HOẠT ĐỘNG' : c.status === 'warn' ? 'CẦN XEM' : 'LỖI'}</span>
+          </div>
+        `).join('') || '<div style="font-size:12px;color:var(--text-muted);">Không lấy được dữ liệu chẩn đoán.</div>'}
+      </div>
+
       <div class="grid-3">
         <div class="card"><div style="font-size:12px;color:var(--text-secondary);">Tổng người dùng</div><div class="mono" style="font-size:24px;font-weight:600;margin-top:4px;">${s.total_users || 0}</div></div>
         <div class="card"><div style="font-size:12px;color:var(--text-secondary);">Doanh thu thật (VND)</div><div class="mono" style="font-size:24px;font-weight:600;color:var(--bull);margin-top:4px;">${Number(s.revenue_vnd || 0).toLocaleString()}đ</div></div>
@@ -91,9 +111,10 @@ window.KinetixAdmin = (function () {
         <div class="card"><div style="font-size:12px;color:var(--text-secondary);">Pine Script chờ duyệt</div><div class="mono" style="font-size:24px;font-weight:600;margin-top:4px;">${s.pending_pine_scripts || 0}</div></div>
         <div class="card"><div style="font-size:12px;color:var(--text-secondary);">Lượt trả lời AI</div><div class="mono" style="font-size:24px;font-weight:600;margin-top:4px;">${s.total_ai_replies || 0}</div></div>
       </div>
+
       <div class="card">
         <div class="card-title">Đường dẫn tích hợp hệ thống</div>
-        <div class="field"><label>SePay Webhook URL</label><div style="display:flex;gap:8px;"><input class="input mono" readonly value="${data.webhook_url_sepay}"><button class="btn" onclick="window.KinetixAdmin.copyText('${data.webhook_url_sepay}')">Copy URL</button></div></div>
+        <div class="field"><label>Webhook URL (Thanh toán tự động 24/24)</label><div style="display:flex;gap:8px;"><input class="input mono" readonly value="${data.webhook_url_sepay}"><button class="btn" onclick="window.KinetixAdmin.copyText('${data.webhook_url_sepay}')">Copy URL</button></div></div>
         <div class="field"><label>Google OAuth Authorized Redirect URI</label><div style="display:flex;gap:8px;"><input class="input mono" readonly value="${data.oauth_redirect_uri}"><button class="btn" onclick="window.KinetixAdmin.copyText('${data.oauth_redirect_uri}')">Copy URL</button></div></div>
       </div>
     `;
@@ -594,88 +615,80 @@ window.KinetixAdmin = (function () {
   }
 
   async function deletePlan(id) {
-    if (!confirm('Xóa gói này?')) return;
+    const dlg = await window.KinetixApp.showDialog({ title: 'Xóa gói dịch vụ', message: 'Bạn có chắc muốn xóa gói dịch vụ này khỏi hệ thống?', confirmText: 'Xóa gói', danger: true });
+    if (!dlg || !dlg.confirmed) return;
     await window.KinetixStorage.api(`/api/admin/plans/${id}`, { method: 'DELETE' });
     loadTab('plans');
   }
 
-  // TAB 4: VOUCHERS
+  // TAB 4: VOUCHERS (Fixed ReferenceError + Full Gift Plan support!)
   async function renderVouchersTab(body) {
-    const res = await window.KinetixStorage.api('/api/admin/vouchers');
+    const [res, pRes] = await Promise.all([
+      window.KinetixStorage.api('/api/admin/vouchers'),
+      window.KinetixStorage.api('/api/admin/plans')
+    ]);
     const list = res.vouchers || [];
+    const paidPlans = (pRes.plans || []).filter(p => !p.is_default);
+
     body.innerHTML = `
       <div class="card">
         <div class="card-title">Tạo Key Quà Tặng / Mã Giảm Giá</div>
         <div class="grid-3">
           <div class="field"><label>Mã Code</label><input id="vc-code" class="input mono" placeholder="VD: CYBER2026"></div>
-          <div class="field"><label>Loại</label>
-            <select id="vc-type" class="select">
+          <div class="field"><label>Loại mã</label>
+            <select id="vc-type" class="select" onchange="document.getElementById('vc-plan-row').classList.toggle('hidden', this.value !== 'gift_plan')">
               <option value="percent">Giảm % đơn hàng</option>
               <option value="fixed_vnd">Giảm tiền VND</option>
               <option value="gift_tokens">Tặng AI Tokens</option>
-              <option value="gift_plan">Tặng ngày Gói</option>
+              <option value="gift_plan">Tặng ngày Gói dịch vụ</option>
             </select>
           </div>
-          <div class="field"><label>Giá trị (% / VND / Tokens)</label><input id="vc-val" type="number" class="input" value="20"></div>
+          <div class="field"><label>Giá trị (% / VND / Tokens)</label><input id="vc-val" type="number" class="input mono" value="20"></div>
         </div>
+        <div id="vc-plan-row" class="grid-2 hidden">
+          <div class="field"><label>Gói quà tặng</label>
+            <select id="vc-plan-id" class="select">
+              ${paidPlans.map(p => `<option value="${p.id}">${window.KinetixStorage.escapeHtml(p.name)}</option>`).join('') || '<option value="">Chưa có gói trả phí</option>'}
+            </select>
+          </div>
+          <div class="field"><label>Số ngày tặng</label><input id="vc-gift-days" type="number" class="input mono" value="7"></div>
+        </div>
+        <div class="field" style="max-width:220px;"><label>Số lượt dùng tối đa</label><input id="vc-max" type="number" class="input mono" value="100"></div>
         <button class="btn btn-primary" onclick="window.KinetixAdmin.createVoucher()">Tạo mã mới</button>
       </div>
+
       <div class="card">
+        <div class="card-title">Danh sách Mã & Key đang hoạt động (${list.length})</div>
         <table class="data-table">
           <thead><tr><th>Mã</th><th>Loại</th><th>Giá trị</th><th>Lượt dùng</th><th></th></tr></thead>
           <tbody>
             ${list.map(v => `<tr>
-              <td class="mono"><strong>${v.code}</strong></td>
-              <td>${v.voucher_type}</td>
+              <td class="mono"><strong>${window.KinetixStorage.escapeHtml(v.code)}</strong></td>
+              <td>${window.KinetixStorage.escapeHtml(v.voucher_type)}${v.target_plan_id ? ` (${v.target_plan_id} · ${v.gift_days}d)` : ''}</td>
               <td class="mono">${Number(v.value).toLocaleString()}</td>
               <td class="mono">${v.used_count}/${v.max_uses}</td>
               <td><button class="btn btn-sm btn-ghost" onclick="window.KinetixAdmin.deleteVoucher('${v.id}')">Xóa</button></td>
-            </tr>`).join('')}
+            </tr>`).join('') || '<tr><td colspan="5" style="color:var(--text-secondary);">Chưa có mã khuyến mãi nào.</td></tr>'}
           </tbody>
         </table>
-      </div>
-
-      <div class="card">
-        <div class="card-title">Hội đồng AI Phân tích Đồng hồ Kỹ thuật (Chọn 2–N Model)</div>
-        <p style="font-size:12px;color:var(--text-secondary);margin:0 0 10px;">
-          Khi người dùng xem mục <strong>Kỹ thuật</strong> (Tổng kết / Dao động / Trung bình trượt), hệ thống sẽ gọi song song tất cả các Model bạn chọn bên dưới rồi <strong>tổng toàn bộ % chia trung bình</strong> để quay kim đồng hồ.
-        </p>
-        ${models.length ? models.map(m => `
-          <div class="switch-row">
-            <div><strong>${window.KinetixStorage.escapeHtml(m.display_name)}</strong> <small class="mono" style="color:var(--text-muted);">${window.KinetixStorage.escapeHtml(m.model_id)}</small></div>
-            <input type="checkbox" class="ios-switch" data-ens-model="${m.id}" ${ensIds.includes(m.id) ? 'checked' : ''}>
-          </div>
-        `).join('') : '<p style="font-size:12px;color:var(--text-muted);">Hãy thêm tối thiểu 2 Model ở bảng trên trước.</p>'}
-        <button class="btn btn-primary" style="margin-top:12px;" onclick="window.KinetixAdmin.saveEnsembleModels()">Lưu Hội đồng AI (2–N Model)</button>
       </div>
     `;
   }
 
-  async function saveEnsembleModels() {
-    const picked = [];
-    document.querySelectorAll('[data-ens-model]').forEach(el => {
-      if (el.checked) picked.push(el.dataset.ensModel);
-    });
-    if (picked.length < 2) {
-      return window.KinetixApp.toast('Vui lòng chọn ít nhất 2 Model để chạy tính năng Hội đồng AI chia trung bình %!');
-    }
-    await window.KinetixStorage.api('/api/admin/settings', {
-      method: 'PUT',
-      body: { ai_ensemble: { enabled: true, model_ids: picked } }
-    });
-    window.KinetixApp.toast(`Đã lưu Hội đồng AI gồm ${picked.length} Model!`);
-  }
-
   async function createVoucher() {
+    const vType = document.getElementById('vc-type').value;
     await window.KinetixStorage.api('/api/admin/vouchers', {
       method: 'POST',
       body: {
         code: document.getElementById('vc-code').value.trim().toUpperCase(),
-        voucher_type: document.getElementById('vc-type').value,
-        value: Number(document.getElementById('vc-val').value || 10)
+        voucher_type: vType,
+        value: Number(document.getElementById('vc-val').value || 10),
+        target_plan_id: vType === 'gift_plan' ? (document.getElementById('vc-plan-id')?.value || null) : null,
+        gift_days: vType === 'gift_plan' ? Number(document.getElementById('vc-gift-days')?.value || 7) : 0,
+        max_uses: Number(document.getElementById('vc-max')?.value || 100)
       }
     });
-    window.KinetixApp.toast('Đã tạo mã khuyến mãi.');
+    window.KinetixApp.toast('Đã tạo mã khuyến mãi thành công.');
     loadTab('vouchers');
   }
 
@@ -684,7 +697,7 @@ window.KinetixAdmin = (function () {
     loadTab('vouchers');
   }
 
-  // TAB 5: API PROVIDERS & MODELS
+  // TAB 5: API PROVIDERS, MODELS & MULTI-MODEL AI ENSEMBLE (2-N MODELS)
   async function renderModelsTab(body) {
     const [pRes, mRes, sRes] = await Promise.all([
       window.KinetixStorage.api('/api/admin/providers'),
@@ -694,6 +707,7 @@ window.KinetixAdmin = (function () {
     const providers = pRes.providers || [];
     const models = mRes.models || [];
     const ensIds = Array.isArray(sRes.settings?.ai_ensemble?.model_ids) ? sRes.settings.ai_ensemble.model_ids : [];
+
     body.innerHTML = `
       <div class="card">
         <div class="card-title">Thêm Nguồn API AI (Key Pool xoay vòng tự động)</div>
@@ -734,7 +748,11 @@ window.KinetixAdmin = (function () {
           </div>
           <div class="field"><label>Model ID chính xác</label><input id="am-id" class="input mono" placeholder="gpt-4o-mini / gemini-2.5-flash"></div>
           <div class="field"><label>Tên hiển thị</label><input id="am-name" class="input" placeholder="Gemini 2.5 Flash"></div>
-          <div class="field"><label>Hệ số nhân Token (VD: 1.0, 4.0)</label><input id="am-mult" type="number" step="0.1" class="input" value="1.0"></div>
+          <div class="field"><label>Hệ số nhân Token (VD: 1.0, 2.5)</label><input id="am-mult" type="number" step="0.1" class="input" value="1.0"></div>
+        </div>
+        <div class="switch-row" style="margin-bottom:10px;">
+          <span>Hỗ trợ Suy luận chuyên sâu (Thinking / Reasoning)</span>
+          <input id="am-reason" type="checkbox" class="ios-switch" checked>
         </div>
         <button class="btn btn-primary" onclick="window.KinetixAdmin.saveModel()">Thêm Model</button>
         <table class="data-table" style="margin-top:12px;">
@@ -749,7 +767,36 @@ window.KinetixAdmin = (function () {
           </tbody>
         </table>
       </div>
+
+      <div class="card">
+        <div class="card-title">Hội đồng AI Phân tích Đồng hồ Kỹ thuật (Chọn 2–N Model)</div>
+        <p style="font-size:12px;color:var(--text-secondary);margin:0 0 10px;">
+          Khi người dùng bấm <strong>Phân tích AI</strong> ở mục Kỹ thuật, hệ thống chạy song song tất cả các Model bạn chọn bên dưới rồi <strong>tổng toàn bộ % chia trung bình</strong> để quay kim đồng hồ.
+        </p>
+        ${models.length ? models.map(m => `
+          <div class="switch-row">
+            <div><strong>${window.KinetixStorage.escapeHtml(m.display_name)}</strong> <small class="mono" style="color:var(--text-muted);">${window.KinetixStorage.escapeHtml(m.model_id)}</small></div>
+            <input type="checkbox" class="ios-switch" data-ens-model="${m.id}" ${ensIds.includes(m.id) ? 'checked' : ''}>
+          </div>
+        `).join('') : '<p style="font-size:12px;color:var(--text-muted);">Hãy thêm tối thiểu 2 Model ở bảng trên trước.</p>'}
+        <button class="btn btn-primary" style="margin-top:12px;" onclick="window.KinetixAdmin.saveEnsembleModels()">Lưu Hội đồng AI (2–N Model)</button>
+      </div>
     `;
+  }
+
+  async function saveEnsembleModels() {
+    const picked = [];
+    document.querySelectorAll('[data-ens-model]').forEach(el => {
+      if (el.checked) picked.push(el.dataset.ensModel);
+    });
+    if (picked.length < 2) {
+      return window.KinetixApp.toast('Vui lòng chọn ít nhất 2 Model để chạy Hội đồng AI chia trung bình %!');
+    }
+    await window.KinetixStorage.api('/api/admin/settings', {
+      method: 'PUT',
+      body: { ai_ensemble: { enabled: true, model_ids: picked } }
+    });
+    window.KinetixApp.toast(`Đã lưu Hội đồng AI gồm ${picked.length} Model!`);
   }
 
   async function saveProvider() {
@@ -794,7 +841,8 @@ window.KinetixAdmin = (function () {
         provider_id: document.getElementById('am-prov').value,
         model_id: document.getElementById('am-id').value.trim(),
         display_name: document.getElementById('am-name').value.trim(),
-        token_multiplier: Number(document.getElementById('am-mult').value || 1)
+        token_multiplier: Number(document.getElementById('am-mult').value || 1),
+        supports_reasoning: Boolean(document.getElementById('am-reason')?.checked)
       }
     });
     window.KinetixApp.toast('Đã thêm Model AI.');
@@ -806,13 +854,23 @@ window.KinetixAdmin = (function () {
     loadTab('models');
   }
 
-  // TAB 6: USERS
+  // TAB 6: USERS (Search + 9 Complete Admin Actions via Liquid Glass Dialog)
+  let userSearchQuery = '';
   async function renderUsersTab(body) {
-    const res = await window.KinetixStorage.api('/api/admin/users');
+    const [res, pRes] = await Promise.all([
+      window.KinetixStorage.api(`/api/admin/users?q=${encodeURIComponent(userSearchQuery)}`),
+      window.KinetixStorage.api('/api/admin/plans')
+    ]);
     const users = res.users || [];
+    window._admUserPlans = pRes.plans || [];
+
     body.innerHTML = `
       <div class="card">
         <div class="card-title">Quản lý Người dùng (${users.length})</div>
+        <div style="display:flex;gap:8px;margin-bottom:12px;">
+          <input id="adm-user-search" class="input" value="${window.KinetixStorage.escapeHtml(userSearchQuery)}" placeholder="Tìm theo email hoặc tên người dùng...">
+          <button class="btn btn-primary" onclick="window.KinetixAdmin.searchUsers()">Tìm</button>
+        </div>
         ${users.map(u => `
           <div class="card" style="background:var(--bg-surface-2);padding:12px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -824,37 +882,70 @@ window.KinetixAdmin = (function () {
                 <div class="mono" style="font-size:11px;color:var(--text-secondary);margin-top:4px;">Ví: ${Number(u.wallet_balance).toLocaleString()}đ · Tokens: ${Number(u.token_balance).toLocaleString()} · AI hôm nay: ${u.daily_ai_used}</div>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;">
-                <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'add_wallet')">+ Cộng Ví</button>
+                <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'add_wallet')">+ Ví</button>
                 <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'add_tokens')">+ Token</button>
+                <button class="btn btn-sm btn-primary" onclick="window.KinetixAdmin.userAction('${u.id}', 'assign_plan')">Gán gói</button>
                 <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'set_password')">Đổi MK</button>
                 <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'reset_daily_limit')">Reset lượt</button>
                 <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'reset_devices')">Reset máy</button>
+                <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'toggle_ai_ban')">${u.ai_banned ? 'Mở AI' : 'Cấm AI'}</button>
+                <button class="btn btn-sm" onclick="window.KinetixAdmin.userAction('${u.id}', 'set_role', '${u.role}')">Quyền</button>
                 <button class="btn btn-sm btn-bear" onclick="window.KinetixAdmin.userAction('${u.id}', 'toggle_ban')">${u.is_banned ? 'Mở khóa' : 'Khóa TK'}</button>
               </div>
             </div>
           </div>
-        `).join('')}
+        `).join('') || '<p style="color:var(--text-secondary);">Không tìm thấy tài khoản nào.</p>'}
       </div>
     `;
+    window.KinetixStorage.attachTelexGuard(document.getElementById('adm-user-search'), () => searchUsers());
   }
 
-  async function userAction(userId, action) {
+  function searchUsers() {
+    userSearchQuery = document.getElementById('adm-user-search')?.value.trim() || '';
+    loadTab('users');
+  }
+
+  async function userAction(userId, action, currentRole = 'user') {
     let body = { action };
     if (action === 'add_wallet') {
-      const amt = prompt('Nhập số tiền VND muốn cộng (nhập số âm để trừ):', '50000');
-      if (amt === null) return;
-      body.amount = Number(amt);
+      const d = await window.KinetixApp.showDialog({ title: 'Điều chỉnh Số dư Ví', message: 'Nhập số tiền VND muốn cộng (nhập số âm để trừ):', inputDefault: '50000', inputType: 'number', confirmText: 'Cập nhật Ví' });
+      if (!d || !d.confirmed) return;
+      body.amount = Number(d.value);
     } else if (action === 'add_tokens') {
-      const amt = prompt('Nhập số AI Token muốn cộng:', '100000');
-      if (amt === null) return;
-      body.amount = Number(amt);
+      const d = await window.KinetixApp.showDialog({ title: 'Điều chỉnh AI Tokens', message: 'Nhập số lượng Token muốn cộng/trừ:', inputDefault: '100000', inputType: 'number', confirmText: 'Cập nhật Token' });
+      if (!d || !d.confirmed) return;
+      body.amount = Number(d.value);
     } else if (action === 'set_password') {
-      const pwd = prompt('Nhập mật khẩu mới cho người dùng (tối thiểu 6 ký tự):');
-      if (!pwd) return;
-      body.new_password = pwd;
+      const d = await window.KinetixApp.showDialog({ title: 'Đặt lại Mật khẩu User', message: 'Nhập mật khẩu mới (tối thiểu 6 ký tự):', inputDefault: '', inputType: 'password', confirmText: 'Lưu mật khẩu' });
+      if (!d || !d.confirmed || !d.value) return;
+      body.new_password = d.value;
+    } else if (action === 'assign_plan') {
+      const plans = window._admUserPlans || [];
+      window.KinetixApp.openSheet('Gán Gói Trực tiếp cho User', `
+        <div class="field"><label>Chọn Gói</label>
+          <select id="ap-assign-plan" class="select">${plans.map(p => `<option value="${p.id}">${window.KinetixStorage.escapeHtml(p.name)} (Rank ${p.rank})</option>`).join('')}</select>
+        </div>
+        <div class="field"><label>Thời hạn (Số ngày)</label><input id="ap-assign-days" type="number" class="input mono" value="30"></div>
+        <button class="btn btn-primary" style="width:100%;" onclick="window.KinetixAdmin.confirmAssignPlan('${userId}')">Xác nhận Gán gói</button>
+      `);
+      return;
+    } else if (action === 'set_role') {
+      const nextRole = currentRole === 'admin' ? 'user' : 'admin';
+      const d = await window.KinetixApp.showDialog({ title: 'Thay đổi Vai trò', message: `Chuyển tài khoản này sang quyền "${nextRole}"?`, confirmText: 'Xác nhận' });
+      if (!d || !d.confirmed) return;
+      body.role = nextRole;
     }
     await window.KinetixStorage.api(`/api/admin/users/${userId}/action`, { method: 'POST', body });
     window.KinetixApp.toast('Đã cập nhật tài khoản người dùng.');
+    loadTab('users');
+  }
+
+  async function confirmAssignPlan(userId) {
+    const plan_id = document.getElementById('ap-assign-plan')?.value || 'free';
+    const days = Number(document.getElementById('ap-assign-days')?.value || 30);
+    await window.KinetixStorage.api(`/api/admin/users/${userId}/action`, { method: 'POST', body: { action: 'assign_plan', plan_id, days } });
+    window.KinetixApp.closeSheet();
+    window.KinetixApp.toast('Đã gán gói dịch vụ thành công!');
     loadTab('users');
   }
 
@@ -892,6 +983,22 @@ window.KinetixAdmin = (function () {
             </div>
           </div>
         `).join('') || '<p style="color:var(--text-secondary);">Không có Pine Script nào chờ duyệt.</p>'}
+      </div>
+
+      <div class="card">
+        <div class="card-title">Nạp Kho Lịch sử Nến MT5 Chung (Dùng chung cho Toàn bộ User)</div>
+        <p style="font-size:12px;color:var(--text-secondary);margin:0 0 10px;">
+          Import file CSV/JSON xuất từ MetaTrader 5 lên Cloudflare D1 để mở rộng lịch sử M1/M5/M15 cho mọi người dùng & bộ phân tích NFP.
+        </p>
+        <div class="grid-3">
+          <div class="field"><label>Mã tài sản</label><input id="adm-mt5-sym" class="input mono" value="XAUUSD"></div>
+          <div class="field"><label>Khung thời gian</label>
+            <select id="adm-mt5-tf" class="select">
+              <option value="1m">1m</option><option value="5m">5m</option><option value="15m" selected>15m</option><option value="1h">1h</option><option value="4h">4h</option><option value="1d">1d</option>
+            </select>
+          </div>
+          <div class="field"><label>Tệp CSV/JSON MT5</label><input id="adm-mt5-file" type="file" accept=".csv,.json,.txt" class="input" onchange="window.KinetixAdmin.uploadSharedMt5(this)"></div>
+        </div>
       </div>
 
       <div class="card">
@@ -933,6 +1040,24 @@ window.KinetixAdmin = (function () {
       body: { event_code: document.getElementById('me-code').value.trim(), title: document.getElementById('me-title').value.trim(), event_time: ts }
     });
     loadTab('content');
+  }
+
+  async function uploadSharedMt5(inputEl) {
+    const file = inputEl.files?.[0];
+    if (!file) return;
+    const sym = document.getElementById('adm-mt5-sym')?.value.trim().toUpperCase() || 'XAUUSD';
+    const tf = document.getElementById('adm-mt5-tf')?.value || '15m';
+    try {
+      window.KinetixApp.toast(`Đang đọc & nạp dữ liệu ${sym} (${tf}) lên D1...`);
+      const candles = await window.KinetixDatafeed.parseMt5FileRaw(file);
+      const res = await window.KinetixStorage.api('/api/admin/market/import-candles', {
+        method: 'POST',
+        body: { symbol: sym, tf, candles: candles.slice(-5000) }
+      });
+      window.KinetixApp.toast(res.message);
+    } catch (err) {
+      window.KinetixApp.toast(err.message);
+    }
   }
 
   async function deleteMacroEvent(id) {
@@ -1030,7 +1155,7 @@ window.KinetixAdmin = (function () {
         <div class="card-title">Mục Tải Ứng Dụng (Android APK) hiển thị trong Menu</div>
         <div class="grid-2">
           <div class="field"><label>Link tải trực tiếp file .APK (GitHub Releases...)</label><input id="sys-apk-url" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_download_url || '')}" placeholder="https://github.com/.../releases/latest/download/app.apk"></div>
-          <div class="field"><label>Phiên bản APK hiển thị</label><input id="sys-apk-ver" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_version || '5.0.0')}"></div>
+          <div class="field"><label>Phiên bản APK hiển thị</label><input id="sys-apk-ver" class="input mono" value="${window.KinetixStorage.escapeHtml(g.apk_version || '0.0.6')}"></div>
         </div>
         <div class="field"><label>Ghi chú phiên bản (Changelog)</label><input id="sys-apk-note" class="input" value="${window.KinetixStorage.escapeHtml(g.apk_changelog || '')}"></div>
       </div>
@@ -1079,12 +1204,23 @@ window.KinetixAdmin = (function () {
             </select>
           </div>
           <div class="field"><label>TwelveData API Key (tuỳ chọn cho XAUUSD/FX)</label><input id="sys-td-key" type="password" class="input mono" value="${window.KinetixStorage.escapeHtml(s.market.twelvedata_api_key || '')}"></div>
+          <div class="field"><label>OANDA API Key (kéo 5.000 nến M1/M5 Vàng & FX)</label><input id="sys-oa-key" type="password" class="input mono" value="${window.KinetixStorage.escapeHtml(s.market.oanda_api_key || '')}"></div>
+          <div class="field"><label>Môi trường OANDA</label>
+            <select id="sys-oa-env" class="select">
+              <option value="practice" ${(s.market.oanda_env || 'practice') === 'practice' ? 'selected' : ''}>Practice (Demo miễn phí)</option>
+              <option value="live" ${s.market.oanda_env === 'live' ? 'selected' : ''}>Live</option>
+            </select>
+          </div>
+          <div class="field"><label>Finnhub API Key (tuỳ chọn cổ phiếu Mỹ)</label><input id="sys-fh-key" type="password" class="input mono" value="${window.KinetixStorage.escapeHtml(s.market.finnhub_api_key || '')}"></div>
         </div>
       </div>
 
       <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:24px;">
         <button class="btn btn-primary" onclick="window.KinetixAdmin.saveSystemSettings()">Lưu toàn bộ Cài đặt Hệ thống</button>
-        <button class="btn" onclick="window.KinetixAdmin.exportBackup()">Tải Backup JSON</button>
+        <button class="btn" onclick="window.KinetixAdmin.exportBackup, restoreBackup, openPasswordResetsAudit()">Tải Backup JSON</button>
+        <input type="file" id="adm-restore-file" accept=".json" class="hidden" onchange="window.KinetixAdmin.restoreBackup(this)">
+        <button class="btn" onclick="document.getElementById('adm-restore-file').click()">Khôi phục Backup JSON</button>
+        <button class="btn" onclick="window.KinetixAdmin.openPasswordResetsAudit()">Nhật ký Quên MK</button>
       </div>
     `;
   }
@@ -1109,7 +1245,7 @@ window.KinetixAdmin = (function () {
       method: 'PUT',
       body: {
         general: {
-          app_name: document.getElementById('sys-app-name').value.trim() || 'Kinetix Terminal',
+          app_name: document.getElementById('sys-app-name').value.trim() || 'Kinetix Bang',
           announcement: document.getElementById('sys-ann').value.trim(),
           announcement_mode: document.getElementById('sys-ann-mode').value,
           announcement_level: document.getElementById('sys-ann-level').value,
@@ -1118,7 +1254,7 @@ window.KinetixAdmin = (function () {
           announcement_cta_url: document.getElementById('sys-ann-url').value.trim(),
           require_email_verification: document.getElementById('sys-req-otp').checked,
           apk_download_url: document.getElementById('sys-apk-url').value.trim(),
-          apk_version: document.getElementById('sys-apk-ver').value.trim() || '5.0.0',
+          apk_version: document.getElementById('sys-apk-ver').value.trim() || '0.0.6',
           apk_changelog: document.getElementById('sys-apk-note').value.trim(),
           maintenance_mode: document.getElementById('sys-maint').checked,
           maintenance_message: document.getElementById('sys-maint-msg').value.trim()
@@ -1140,7 +1276,12 @@ window.KinetixAdmin = (function () {
           notify_payment: true
         },
         search: { provider: document.getElementById('sys-search-prov').value },
-        market: { twelvedata_api_key: document.getElementById('sys-td-key').value.trim() }
+        market: {
+          twelvedata_api_key: document.getElementById('sys-td-key').value.trim(),
+          oanda_api_key: document.getElementById('sys-oa-key')?.value.trim() || '',
+          oanda_env: document.getElementById('sys-oa-env')?.value || 'practice',
+          finnhub_api_key: document.getElementById('sys-fh-key')?.value.trim() || ''
+        }
       }
     });
     window.KinetixApp.toast('Đã lưu toàn bộ cấu hình hệ thống!');
@@ -1155,7 +1296,7 @@ window.KinetixAdmin = (function () {
     }
   }
 
-  async function exportBackup() {
+  async function exportBackup, restoreBackup, openPasswordResetsAudit() {
     const data = await window.KinetixStorage.api('/api/admin/backup');
     const blob = new Blob([JSON.stringify(data, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
@@ -1163,6 +1304,46 @@ window.KinetixAdmin = (function () {
     a.download = `kinetix-backup-${Date.now()}.json`;
     a.click();
     window.KinetixApp.toast('Đã tải tệp sao lưu cấu hình JSON.');
+  }
+
+  async function restoreBackup(inputEl) {
+    const file = inputEl.files?.[0];
+    if (!file) return;
+    try {
+      const parsed = JSON.parse(await file.text());
+      const dlg = await window.KinetixApp.showDialog({
+        title: 'Khôi phục Cấu hình Sao lưu',
+        message: 'Thao tác này sẽ ghi đè cấu hình & danh sách gói hiện tại bằng tệp JSON bạn chọn. Tiếp tục?',
+        confirmText: 'Khôi phục ngay',
+        danger: true
+      });
+      if (!dlg || !dlg.confirmed) return;
+      const res = await window.KinetixStorage.api('/api/admin/restore', { method: 'POST', body: parsed });
+      window.KinetixApp.toast(res.message || 'Khôi phục thành công!');
+      reloadCurrentTab();
+    } catch (err) {
+      window.KinetixApp.toast('Tệp JSON sao lưu không hợp lệ: ' + err.message);
+    }
+  }
+
+  async function openPasswordResetsAudit() {
+    try {
+      const res = await window.KinetixStorage.api('/api/admin/password-resets');
+      const rows = res.resets || [];
+      window.KinetixApp.openSheet(`Nhật ký Yêu cầu Quên Mật khẩu (${rows.length})`, `
+        <table class="data-table">
+          <thead><tr><th>Email</th><th>OTP</th><th>Trạng thái</th><th>Thời gian</th></tr></thead>
+          <tbody>
+            ${rows.map(r => `<tr>
+              <td>${window.KinetixStorage.escapeHtml(r.email)}</td>
+              <td class="mono">${r.otp_code}</td>
+              <td>${r.used ? 'Đã dùng' : (r.expires_at < Date.now() ? 'Hết hạn' : 'Còn hạn')}</td>
+              <td class="mono" style="font-size:11px;">${new Date(r.created_at).toLocaleString('vi-VN')}</td>
+            </tr>`).join('') || '<tr><td colspan="4" style="color:var(--text-secondary);">Chưa có yêu cầu đặt lại mật khẩu nào.</td></tr>'}
+          </tbody>
+        </table>
+      `, true);
+    } catch (err) { window.KinetixApp.toast(err.message); }
   }
 
   function copyText(txt) {
@@ -1175,7 +1356,7 @@ window.KinetixAdmin = (function () {
     applyFreePreset, seedTradingViewPlans, openPlanEditor, updateAutoPricePreview, uploadPlanBg, savePlanEditor, deletePlan,
     createVoucher, deleteVoucher,
     saveProvider, scanProviderModels, deleteProvider, saveModel, deleteModel, saveEnsembleModels,
-    userAction, savePineMode, moderatePine, addMacroEvent, deleteMacroEvent,
-    resolveSecurity, saveAdminBackendUrl, saveSystemSettings, testEmail, exportBackup
+    searchUsers, userAction, confirmAssignPlan, uploadSharedMt5, savePineMode, moderatePine, addMacroEvent, deleteMacroEvent,
+    resolveSecurity, saveAdminBackendUrl, saveSystemSettings, testEmail, exportBackup, restoreBackup, openPasswordResetsAudit
   };
 })();
