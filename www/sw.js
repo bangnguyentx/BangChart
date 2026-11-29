@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kinetix-terminal-v5.0.0';
+const CACHE_NAME = 'kinetix-bang-v0.0.6';
 const CORE_ASSETS = [
   './',
   './index.html',
