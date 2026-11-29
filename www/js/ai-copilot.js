@@ -79,6 +79,51 @@ window.KinetixAI = (function () {
     'Price Action thuần + Thanh khoản'
   ];
 
+  const THINKING_LEVELS = [
+    { id: 'off', label: 'Tức thì (Tắt)', desc: 'Phản hồi nhanh nhất, 0 token suy nghĩ', dot: '#8A93A6' },
+    { id: 'low', label: 'Cân bằng', desc: 'Phân tích nhanh cấu trúc & RR', dot: '#60A5FA' },
+    { id: 'medium', label: 'Sâu', desc: 'Suy luận đa khung + lọc nhiễu', dot: '#22D3EE' },
+    { id: 'high', label: 'Tối đa', desc: 'Tư duy định lượng chuyên sâu nhất', dot: '#FBBF24' }
+  ];
+
+  function toggleThinkingPopover(ev) {
+    if (ev) ev.stopPropagation();
+    const pop = document.getElementById('ai-thinking-popover');
+    if (!pop) return;
+    const willOpen = pop.classList.contains('hidden');
+    if (!willOpen) return pop.classList.add('hidden');
+    pop.innerHTML = THINKING_LEVELS.map(lv => `
+      <button class="thinking-opt ${reasoningEffort === lv.id ? 'active' : ''}" onclick="window.KinetixAI.selectThinkingLevel('${lv.id}')">
+        <div>
+          <div style="font-size:12.5px;font-weight:600;display:flex;align-items:center;gap:6px;">
+            <span style="width:8px;height:8px;border-radius:50%;background:${lv.dot};display:inline-block;"></span>
+            <span>${lv.label}</span>
+          </div>
+          <div style="font-size:11px;color:var(--text-muted);margin-top:2px;">${lv.desc}</div>
+        </div>
+        <span style="color:var(--promo-cyan);font-weight:700;">${reasoningEffort === lv.id ? '✓' : ''}</span>
+      </button>
+    `).join('');
+    pop.classList.remove('hidden');
+    setTimeout(() => {
+      document.addEventListener('click', () => pop.classList.add('hidden'), { once: true });
+    }, 10);
+  }
+
+  function selectThinkingLevel(lvl) {
+    reasoningEffort = lvl;
+    fastMode = (lvl === 'off');
+    const btn = document.getElementById('btn-ai-thinking');
+    const info = THINKING_LEVELS.find(x => x.id === lvl) || THINKING_LEVELS[2];
+    if (btn) {
+      btn.className = `thinking-circle-btn lvl-${lvl}`;
+      btn.title = `Mức độ suy nghĩ: ${info.label}`;
+    }
+    document.getElementById('ai-thinking-popover')?.classList.add('hidden');
+    window.KinetixStorage.triggerHaptic('selection');
+    window.KinetixApp?.toast(`Mức độ suy nghĩ: ${info.label}`);
+  }
+
   function init() {
     const inp = document.getElementById('ai-chat-input');
     if (inp) {
@@ -320,7 +365,11 @@ window.KinetixAI = (function () {
       extraHtml += `<div style="margin-top:6px;font-size:11px;color:var(--text-muted);">${window.KinetixStorage.escapeHtml(meta.model_used)} · ${meta.charged_tokens || 0} tokens</div>`;
     }
 
-    div.innerHTML = safeText + extraHtml;
+    let thoughtHtml = '';
+    if (role === 'assistant' && meta.reasoning_text) {
+      thoughtHtml = `<details class="ai-thought-box"><summary>Quá trình phân tích chuyên sâu ⌄</summary><div class="ai-thought-content">${window.KinetixStorage.escapeHtml(meta.reasoning_text)}</div></details>`;
+    }
+    div.innerHTML = thoughtHtml + safeText + extraHtml;
     list.appendChild(div);
     list.scrollTop = list.scrollHeight;
   }
@@ -388,8 +437,9 @@ window.KinetixAI = (function () {
           model_id: selectedModelId || undefined,
           profile_id: selectedProfileId || undefined,
           knowledge_mode: knowledgeMode,
+          thinking_level: reasoningEffort,
           reasoning_effort: reasoningEffort,
-          fast_mode: fastMode,
+          fast_mode: fastMode || reasoningEffort === 'off',
           backtest_loop: backtestLoop,
           include_news: webSearchOn,
           use_web_search: webSearchOn,
@@ -581,7 +631,14 @@ window.KinetixAI = (function () {
                 <button class="btn btn-sm btn-ghost" onclick="window.KinetixAI.deleteProfile('${p.id}')">Xóa</button>
               </div>
             </div>
-            <div style="font-size:11px;color:var(--text-muted);margin-bottom:8px;">Tài liệu RAG: ${(p.docs || []).map(d => d.filename).join(', ') || 'Chưa có'}</div>
+            <div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+              ${(p.docs || []).length ? (p.docs || []).map(d => `
+                <span class="chip-btn" style="font-size:11px;min-height:24px;padding:0 8px;">
+                  ${window.KinetixStorage.escapeHtml(d.filename)}
+                  <button style="background:none;border:none;color:var(--bear);cursor:pointer;margin-left:4px;padding:0;" onclick="window.KinetixAI.deleteProfileDoc('${d.id}')" title="Xóa tài liệu">✕</button>
+                </span>
+              `).join('') : '<span style="font-size:11px;color:var(--text-muted);">Chưa nạp tài liệu RAG nào</span>'}
+            </div>
             <input type="file" id="tr-doc-file-${p.id}" accept=".txt,.md,.csv,.json" class="hidden" onchange="window.KinetixAI.uploadProfileDoc('${p.id}', this)">
             <button class="btn btn-sm" onclick="document.getElementById('tr-doc-file-${p.id}').click()">+ Nạp file tài liệu (.txt/.md)</button>
           </div>
@@ -623,6 +680,14 @@ window.KinetixAI = (function () {
     selectedProfileId = selectedProfileId === id ? '' : id;
     window.KinetixApp.toast(selectedProfileId ? `Đã chọn hồ sơ "${name}" cho Quant AI.` : 'Đã tắt hồ sơ riêng.');
     openTrainingProfilesSheet();
+  }
+
+  async function deleteProfileDoc(docId) {
+    try {
+      await window.KinetixStorage.api(`/api/training/docs/${docId}`, { method: 'DELETE' });
+      window.KinetixApp.toast('Đã xóa tài liệu RAG.');
+      openTrainingProfilesSheet();
+    } catch (err) { window.KinetixApp.toast(err.message); }
   }
 
   async function deleteProfile(id) {
@@ -811,6 +876,9 @@ window.KinetixAI = (function () {
     uploadProfileDoc,
     selectProfile,
     deleteProfile,
+    deleteProfileDoc,
+    toggleThinkingPopover,
+    selectThinkingLevel,
     openSentinelModal,
     onSentinelSourceChange,
     activateSentinelRule,
