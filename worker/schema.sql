@@ -374,3 +374,15 @@ CREATE TABLE IF NOT EXISTS password_resets (
   used INTEGER NOT NULL DEFAULT 0,
   created_at INTEGER NOT NULL
 );
+
+-- 18. Registration Email Verification OTPs (Strict 5-minute cooldown)
+CREATE TABLE IF NOT EXISTS registration_otps (
+  id TEXT PRIMARY KEY,
+  email TEXT NOT NULL,
+  otp_code TEXT NOT NULL,
+  expires_at INTEGER NOT NULL,
+  verified INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_reg_otp_email ON registration_otps(email, created_at);
