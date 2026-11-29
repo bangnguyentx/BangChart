@@ -89,19 +89,24 @@ window.KinetixDrawings = (function () {
   // ============================================================================
   // NATIVE LIGHTWEIGHT CHARTS SERIES PRIMITIVE (RUNS SYNCHRONOUSLY AT 60/120 FPS!)
   // ============================================================================
+  let usingFallbackCanvas = false;
+  let rafScheduled = false;
+
   function createNativePrimitive() {
     let reqUpdate = null;
     const renderer = {
       draw(target) {
-        target.useMediaCoordinateSpace((scope) => {
-          const ctx = scope.context;
-          const width = scope.mediaSize.width;
-          const height = scope.mediaSize.height;
-          if (!attachedChartRef || !attachedSeriesRef) return;
-          const candles = window.KinetixChart.getVisibleCandles();
-          if (!candles || !candles.length) return;
-          drawAllOverlays(ctx, width, height, attachedChartRef, attachedSeriesRef, candles);
-        });
+        try {
+          target.useMediaCoordinateSpace((scope) => {
+            const ctx = scope.context;
+            const width = scope.mediaSize.width;
+            const height = scope.mediaSize.height;
+            if (!attachedChartRef || !attachedSeriesRef) return;
+            const candles = window.KinetixChart.getVisibleCandles();
+            if (!candles || !candles.length) return;
+            drawAllOverlays(ctx, width, height, attachedChartRef, attachedSeriesRef, candles);
+          });
+        } catch (_) {}
       }
     };
     const paneView = {
@@ -109,21 +114,46 @@ window.KinetixDrawings = (function () {
       renderer() { return renderer; }
     };
     return {
-      attached({ chart, series, requestUpdate }) {
-        attachedChartRef = chart;
-        attachedSeriesRef = series;
-        reqUpdate = requestUpdate;
+      attached(param) {
+        attachedChartRef = param?.chart || attachedChartRef;
+        attachedSeriesRef = param?.series || attachedSeriesRef;
+        reqUpdate = param?.requestUpdate || null;
       },
       detached() {
-        attachedChartRef = null;
-        attachedSeriesRef = null;
         reqUpdate = null;
       },
+      updateAllViews() {},
       paneViews() { return [paneView]; },
       requestRedraw() {
-        if (typeof reqUpdate === 'function') reqUpdate();
+        if (typeof reqUpdate === 'function') {
+          try { reqUpdate(); } catch (_) {}
+        }
       }
     };
+  }
+
+  function renderFallbackCanvas() {
+    if (!canvas || !attachedChartRef || !attachedSeriesRef) return;
+    const parent = canvas.parentElement;
+    if (!parent) return;
+    const rect = parent.getBoundingClientRect();
+    if (rect.width < 10 || rect.height < 10) return;
+    const dpr = window.devicePixelRatio || 1;
+    const targetW = Math.floor(rect.width * dpr);
+    const targetH = Math.floor(rect.height * dpr);
+    if (canvas.width !== targetW || canvas.height !== targetH) {
+      canvas.width = targetW;
+      canvas.height = targetH;
+      canvas.style.width = `${rect.width}px`;
+      canvas.style.height = `${rect.height}px`;
+    }
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, rect.width, rect.height);
+    const candles = window.KinetixChart.getVisibleCandles();
+    if (!candles || !candles.length) return;
+    drawAllOverlays(ctx, rect.width, rect.height, attachedChartRef, attachedSeriesRef, candles);
   }
 
   function attachToSeries(chart, series) {
@@ -131,17 +161,40 @@ window.KinetixDrawings = (function () {
     if (attachedPrimitive && attachedSeriesRef && typeof attachedSeriesRef.detachPrimitive === 'function') {
       try { attachedSeriesRef.detachPrimitive(attachedPrimitive); } catch (_) {}
     }
-    attachedPrimitive = createNativePrimitive();
-    if (typeof series.attachPrimitive === 'function') {
-      series.attachPrimitive(attachedPrimitive);
-    }
     attachedChartRef = chart;
     attachedSeriesRef = series;
+    attachedPrimitive = createNativePrimitive();
+    usingFallbackCanvas = false;
+
+    if (typeof series.attachPrimitive === 'function') {
+      try {
+        series.attachPrimitive(attachedPrimitive);
+      } catch (_) {
+        usingFallbackCanvas = true;
+      }
+    } else {
+      usingFallbackCanvas = true;
+    }
+
+    if (usingFallbackCanvas) {
+      try {
+        chart.timeScale().subscribeVisibleLogicalRangeChange(() => requestRedraw());
+      } catch (_) {}
+    }
     requestRedraw();
   }
 
   function requestRedraw() {
-    if (attachedPrimitive) attachedPrimitive.requestRedraw();
+    if (!usingFallbackCanvas && attachedPrimitive) {
+      attachedPrimitive.requestRedraw();
+      return;
+    }
+    if (rafScheduled) return;
+    rafScheduled = true;
+    requestAnimationFrame(() => {
+      rafScheduled = false;
+      renderFallbackCanvas();
+    });
   }
 
   function drawAllOverlays(ctx, width, height, chart, series, candles) {
@@ -446,7 +499,7 @@ window.KinetixDrawings = (function () {
 
   async function onStagePointerDown(e) {
     // Ignore clicks on floating controls/HUD buttons
-    if (e.target.closest('#fav-draw-pill, #obj-mini-bar, .chart-hud-topleft, .chart-scale-btns, .countdown-badge')) return;
+    if (e.target.closest('button, input, select, textarea, a, #fav-draw-pill, #obj-mini-bar, .chart-hud-topleft, .chart-scale-btns, .countdown-badge, .sub-chart-badge')) return;
     const pt = clientToChartPoint(e.clientX, e.clientY);
     if (!pt) return;
 
