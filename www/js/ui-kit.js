@@ -403,7 +403,7 @@ window.KinetixUI = (function () {
     // Default: Comprehensive Terms of Service
     return `
       <div class="legal-doc selectable">
-        <div class="legal-meta">Hiệu lực từ: ${updatedDate} · Phiên bản 0.0.6 · ${appName}</div>
+        <div class="legal-meta">Hiệu lực từ: ${updatedDate} · Phiên bản 0.0.7 · ${appName}</div>
         <h2>Điều khoản Sử dụng Dịch vụ</h2>
         <p>Chào mừng bạn đến với <strong>${appName}</strong>. Bằng việc truy cập trang web, cài đặt ứng dụng PWA/Android APK, đăng ký tài khoản hoặc nhấn nút "Tiếp tục với Google", bạn xác nhận đã đọc, hiểu và đồng ý bị ràng buộc bởi toàn bộ các điều khoản dưới đây.</p>
 
