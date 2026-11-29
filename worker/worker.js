@@ -116,7 +116,7 @@ const DEFAULT_SETTINGS = {
     announcement_cta_url: '',
     require_email_verification: true,
     apk_download_url: '',
-    apk_version: '0.0.6',
+    apk_version: '0.0.7',
     apk_changelog: 'Giao diện Liquid Glass, biểu đồ mượt 60FPS, Quant AI & tìm kiếm mã toàn cầu.',
     maintenance_mode: false,
     maintenance_message: 'Hệ thống đang bảo trì nâng cấp. Vui lòng quay lại sau ít phút.',
@@ -190,6 +190,10 @@ const DEFAULT_SETTINGS = {
   ai_ensemble: {
     enabled: true,
     model_ids: []
+  },
+  ai_quick_models: {
+    sol_model: 'gpt-6.2-sol',
+    astra_model: 'gpt-6.2-astra'
   }
 };
 
@@ -1987,7 +1991,7 @@ export default {
       // PUBLIC: Health, Media Serving, Public Config, Webhooks
       // ----------------------------------------------------------------------
       if (path === '/api/health' && method === 'GET') {
-        return jsonResponse(request, { ok: true, service: 'Kinetix Bang API', version: '0.0.6', time: Date.now() });
+        return jsonResponse(request, { ok: true, service: 'Kinetix Bang API', version: '0.0.7', time: Date.now() });
       }
 
       if (path.startsWith('/api/media/') && method === 'GET') {
@@ -2084,6 +2088,10 @@ export default {
           ai_ensemble: {
             enabled: settings.ai_ensemble?.enabled !== false,
             model_count: Array.isArray(settings.ai_ensemble?.model_ids) ? settings.ai_ensemble.model_ids.length : 0
+          },
+          ai_quick_models: {
+            sol_model: settings.ai_quick_models?.sol_model || 'gpt-6.2-sol',
+            astra_model: settings.ai_quick_models?.astra_model || 'gpt-6.2-astra'
           }
         });
       }
@@ -3145,8 +3153,16 @@ export default {
           modelRows = (allActive.results || []).filter(m => selectedIds.includes(m.id) || selectedIds.includes(m.model_id));
         }
         if (modelRows.length < 2) {
-          const fallbackActive = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC LIMIT 4`).all();
-          modelRows = fallbackActive.results || [];
+          const fallbackActive = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC`).all();
+          const allAct = fallbackActive.results || [];
+          const qm = settings.ai_quick_models || { sol_model: 'gpt-6.2-sol', astra_model: 'gpt-6.2-astra' };
+          const prioTargets = [qm.sol_model || 'gpt-6.2-sol', qm.astra_model || 'gpt-6.2-astra'].map(x => String(x).toLowerCase().replace(/[\s_-]+/g, ''));
+          const prioMatches = allAct.filter(m => {
+            const mid = String(m.model_id || '').toLowerCase().replace(/[\s_-]+/g, '');
+            const dnm = String(m.display_name || '').toLowerCase().replace(/[\s_-]+/g, '');
+            return prioTargets.some(t => mid.includes(t) || dnm.includes(t));
+          });
+          modelRows = prioMatches.length >= 2 ? prioMatches : [...prioMatches, ...allAct.filter(m => !prioMatches.includes(m))].slice(0, 4);
         }
         if (!modelRows.length) {
           return errResponse(request, 'Chưa có mô hình AI nào trong Admin → API & Model để chạy Hội đồng phân tích.', 503, 'NO_MODELS');
@@ -3272,18 +3288,46 @@ Thống kê chỉ báo cục bộ: ${JSON.stringify(b.local_technicals || {}).sl
           return allowedList.includes(m.id) || allowedList.includes(m.model_id);
         };
 
+        const allActiveRes = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC`).all();
+        const activeModels = allActiveRes.results || [];
+        const matchModelFuzzy = (needle) => {
+          const n = String(needle || '').trim().toLowerCase();
+          if (!n) return null;
+          const nNorm = n.replace(/[\s_-]+/g, '');
+          return activeModels.find(m =>
+            String(m.id || '').toLowerCase() === n ||
+            String(m.model_id || '').toLowerCase() === n ||
+            String(m.display_name || '').toLowerCase() === n ||
+            String(m.model_id || '').toLowerCase().replace(/[\s_-]+/g, '').includes(nNorm) ||
+            String(m.display_name || '').toLowerCase().replace(/[\s_-]+/g, '').includes(nNorm)
+          ) || null;
+        };
+
         let modelRow = null;
         if (b.model_id) {
-          const requested = await env.DB.prepare(`SELECT * FROM ai_models WHERE (id = ? OR model_id = ?) AND is_active = 1`)
-            .bind(b.model_id, b.model_id).first();
+          const requested = matchModelFuzzy(b.model_id);
           if (requested && !isModelPermitted(requested)) {
             return errResponse(request, 'Model AI này không thuộc gói dịch vụ hiện tại của bạn.', 403, 'MODEL_LOCKED');
           }
           modelRow = requested;
         }
+        // Quick Analysis Preset Routing (GPT 6.2 Sol / GPT 6.2 Astra)
+        if (!modelRow && (b.analysis_preset || isMacro || b.mode === 'sentinel_eval' || b.mode === 'indicator_gen')) {
+          const qm = settings.ai_quick_models || { sol_model: 'gpt-6.2-sol', astra_model: 'gpt-6.2-astra' };
+          const preferAstra = b.analysis_preset === 'astra' || isMacro || b.mode === 'indicator_gen' || b.thinking_level === 'high';
+          const order = preferAstra
+            ? [qm.astra_model || 'gpt-6.2-astra', qm.sol_model || 'gpt-6.2-sol']
+            : [qm.sol_model || 'gpt-6.2-sol', qm.astra_model || 'gpt-6.2-astra'];
+          for (const cand of order) {
+            const hit = matchModelFuzzy(cand);
+            if (hit && isModelPermitted(hit)) {
+              modelRow = hit;
+              break;
+            }
+          }
+        }
         if (!modelRow) {
-          const allActiveModels = await env.DB.prepare(`SELECT * FROM ai_models WHERE is_active = 1 ORDER BY sort_order ASC`).all();
-          modelRow = (allActiveModels.results || []).find(isModelPermitted) || null;
+          modelRow = activeModels.find(isModelPermitted) || null;
         }
         if (!modelRow) {
           return errResponse(request, 'Gói dịch vụ hiện tại chưa có mô hình AI khả dụng.', 403, 'NO_ALLOWED_MODEL');
