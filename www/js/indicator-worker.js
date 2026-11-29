@@ -30,18 +30,23 @@ const MathHelpers = {
     return out;
   },
 
-  vwap(candles) {
+  vwap(candles, lineColor = '#EAB308') {
     const out = [];
     let cumPV = 0, cumV = 0, lastDay = '';
     for (let i = 0; i < candles.length; i++) {
       const c = candles[i];
       const day = new Date(c.time * 1000).toISOString().slice(0, 10);
+      const isNewSession = lastDay !== '' && day !== lastDay;
       if (day !== lastDay) { cumPV = 0; cumV = 0; lastDay = day; }
       const typical = (c.high + c.low + c.close) / 3;
       const vol = Math.max(1, c.volume || 1);
       cumPV += typical * vol;
       cumV += vol;
-      out.push({ time: c.time, value: Number((cumPV / cumV).toFixed(5)) });
+      const pt = { time: c.time, value: Number((cumPV / cumV).toFixed(5)) };
+      // Hide vertical connecting line across day boundaries cleanly in Lightweight Charts v4.2!
+      if (isNewSession) pt.color = 'rgba(0,0,0,0)';
+      else if (lineColor) pt.color = lineColor;
+      out.push(pt);
     }
     return out;
   },
@@ -131,7 +136,7 @@ function runBuiltin(ind, candles) {
       };
     case 'vwap':
       return {
-        series: [{ name: 'VWAP', type: 'line', color: inp.color || '#EAB308', lineWidth: 2, data: MathHelpers.vwap(candles) }],
+        series: [{ name: 'VWAP', type: 'line', color: inp.color || '#EAB308', lineWidth: 2, data: MathHelpers.vwap(candles, inp.color || '#EAB308') }],
         markers: [], boxes: []
       };
     case 'bb': {
@@ -162,23 +167,41 @@ function runBuiltin(ind, candles) {
         }
         lastLow = l;
       }
-      if (lows.length) {
-        const ob = lows[lows.length - 1];
+      const lastBarTime = candles[candles.length - 1].time;
+      for (const ob of lows.slice(-2)) {
         const bar = candles[ob.index];
         boxes.push({
-          time1: bar.time, time2: candles[candles.length - 1].time,
+          time1: bar.time, time2: lastBarTime,
           price1: bar.low, price2: bar.high,
-          color: 'rgba(8, 153, 129, 0.22)', label: 'Bull OB'
+          color: 'rgba(8, 153, 129, 0.18)', borderColor: 'rgba(8, 153, 129, 0.72)', label: 'Bull OB'
         });
       }
-      if (highs.length) {
-        const ob = highs[highs.length - 1];
+      for (const ob of highs.slice(-2)) {
         const bar = candles[ob.index];
         boxes.push({
-          time1: bar.time, time2: candles[candles.length - 1].time,
+          time1: bar.time, time2: lastBarTime,
           price1: bar.low, price2: bar.high,
-          color: 'rgba(242, 54, 69, 0.22)', label: 'Bear OB'
+          color: 'rgba(242, 54, 69, 0.18)', borderColor: 'rgba(242, 54, 69, 0.72)', label: 'Bear OB'
         });
+      }
+      // Detect latest unmitigated FVG
+      for (let i = candles.length - 2; i >= Math.max(2, candles.length - 45); i--) {
+        if (candles[i].low > candles[i - 2].high) {
+          boxes.push({
+            time1: candles[i - 1].time, time2: lastBarTime,
+            price1: candles[i - 2].high, price2: candles[i].low,
+            color: 'rgba(41, 98, 255, 0.14)', borderColor: 'rgba(41, 98, 255, 0.5)', label: 'Bull FVG'
+          });
+          break;
+        }
+        if (candles[i].high < candles[i - 2].low) {
+          boxes.push({
+            time1: candles[i - 1].time, time2: lastBarTime,
+            price1: candles[i].high, price2: candles[i - 2].low,
+            color: 'rgba(245, 158, 11, 0.14)', borderColor: 'rgba(245, 158, 11, 0.5)', label: 'Bear FVG'
+          });
+          break;
+        }
       }
       return { series: [], markers, boxes };
     }
